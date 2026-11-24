@@ -1,125 +1,197 @@
+//
+//  TicketCheckoutFlowView.swift
+//  Raverse-ios
+//
+//  Single-step pass booking (tier + payment) followed by a confirmation, one to one with Android
+//  `TicketCheckoutFlowView.kt`. Passes are saved with `vault.bookTicket`, then paid through Cashfree
+//  (`GatewayCheckout.payTicket`) or Rave Tokens (`WalletAPI.spendTokens`).
+//
+
 import SwiftUI
 
-/// Tickets use the same payment selection, saved preferences and visual components
-/// as product checkout. They do not ask for a delivery address.
 struct TicketCheckoutFlowView: View {
     let event: Event
     let tiers: [Pass]
+    var initialTierID: String? = nil
     let onFinish: () -> Void
     let onCompleted: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var saved: Ticket?
+
+    init(event: Event, tiers: [Pass], initialTierID: String? = nil,
+         onFinish: @escaping () -> Void, onCompleted: @escaping () -> Void) {
+        self.event = event; self.tiers = tiers; self.initialTierID = initialTierID
+        self.onFinish = onFinish; self.onCompleted = onCompleted
+    }
+
+    var body: some View {
+        ZStack {
+            Rv.background.ignoresSafeArea()
+            if let saved {
+                BookingSavedView(saved: saved, onCompleted: onCompleted)
+                    .transition(reduced ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+            } else {
+                BookingForm(event: event, tiers: tiers, initialTierID: initialTierID, onFinish: onFinish) { ticket in
+                    withAnimation(.easeInOut(duration: 0.35)) { saved = ticket }
+                }
+                .transition(reduced ? .opacity : .opacity.combined(with: .offset(x: -60)))
+            }
+        }
+    }
+}
+
+private struct BookingForm: View {
+    let event: Event
+    let tiers: [Pass]
+    let onFinish: () -> Void
+    let onBooked: (Ticket) -> Void
+
     @Environment(VaultStore.self) private var vault
-    @Environment(PaymentMethodStore.self) private var payments
     @Environment(WalletStore.self) private var wallet
-    @State private var useTokens = false
-    @State private var tokenPaymentAttempted = false
     @State private var selectedTierID: String
-    @State private var selectedMethodID: UUID?
-    @State private var paymentDraft = PaymentMethodDraft()
+    @State private var tokensSelected = false
+    /// Same ID across retries, so the server returns the same booking.
     @State private var requestID = UUID()
     @State private var isBooking = false
     @State private var errorMessage: String?
-    @State private var ticket: Ticket?
 
-    init(event: Event, tiers: [Pass], onFinish: @escaping () -> Void, onCompleted: @escaping () -> Void) {
-        self.event = event; self.tiers = tiers; self.onFinish = onFinish; self.onCompleted = onCompleted
-        _selectedTierID = State(initialValue: tiers.first?.id ?? "")
+    init(event: Event, tiers: [Pass], initialTierID: String?, onFinish: @escaping () -> Void, onBooked: @escaping (Ticket) -> Void) {
+        self.event = event; self.tiers = tiers; self.onFinish = onFinish; self.onBooked = onBooked
+        let selectable = { (p: Pass) in p.remaining != 0 }
+        let initial = initialTierID.flatMap { id in tiers.first { $0.id == id && selectable($0) }?.id }
+            ?? tiers.first(where: selectable)?.id ?? ""
+        _selectedTierID = State(initialValue: initial)
     }
-    private var selectedTier: Pass? { tiers.first { $0.id == selectedTierID } }
-    private var paymentIsValid: Bool {
-        if useTokens { return (selectedTier?.price ?? 0) > 0 && (tokenPaymentAttempted || wallet.balance >= (selectedTier?.price ?? 0)) }
-        return (selectedTier?.price ?? 0) > 0
+
+    private var selectedTier: Pass? { tiers.first { $0.id == selectedTierID && $0.remaining != 0 } }
+    private var price: Int { selectedTier?.price ?? 0 }
+    private var hasEnded: Bool { event.date <= .now }
+    private var tokenOption: CheckoutTokenOption? {
+        wallet.isEnabled ? CheckoutTokenOption(balance: wallet.balance, total: price) : nil
     }
+    private var payingWithTokens: Bool { tokensSelected && tokenOption?.enabled == true }
+    private var enabled: Bool { !vault.isBusy && selectedTier != nil && price > 0 && !hasEnded }
+
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    CheckoutHeader(title: "TICKET PAYMENT", step: 2, onClose: onFinish)
-                    HStack(spacing: 14) {
-                        Image(systemName: "ticket.fill").font(.brand(.largeTitle)).foregroundStyle(Color.rvRed)
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(event.name).font(.brand(.title3).bold()).foregroundStyle(Color.rvText)
-                            Text(event.venue).font(.brand(.subheadline)).foregroundStyle(Color.rvTextMuted)
-                            Text(event.date.formatted(date: .abbreviated, time: .shortened))
-                                .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
+        CheckoutScaffold {
+            CheckoutHeader(title: "Book pass", eyebrow: "Pass · Payment", closeEnabled: !isBooking, onClose: onFinish)
+        } bottom: {
+            CheckoutTotalRow(label: "Total · 1 entry", amount: price)
+            RvButton(payingWithTokens ? "PAY \(CheckoutCopy.tokens(price)) TOKENS" : "PROCEED TO PAY · \(Fmt.rupees(price))",
+                     enabled: enabled, loading: isBooking, symbol: "lock.fill") {
+                Task { await proceed() }
+            }
+        } content: {
+            RvCard {
+                VStack(alignment: .leading, spacing: RvSpace.s) {
+                    Eyebrow(EventFmt.dateBadge(event.date) + " · " + EventFmt.time(event.date), color: Rv.red)
+                    Text(event.name.uppercased()).rvStyle(RvType.displayM).foregroundStyle(Rv.text).lineLimit(2)
+                    Text("\(event.venue), \(event.city)").rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if hasEnded { RvBanner(message: "This event has already started, so passes can't be booked.") }
+            VStack(alignment: .leading, spacing: RvSpace.s) {
+                SectionHeader("Tier")
+                ForEach(tiers) { tier in
+                    let soldOut = tier.remaining == 0
+                    CheckoutChoiceRow(selected: tier.id == selectedTierID && !soldOut, enabled: !isBooking && !soldOut,
+                                      onTap: { selectedTierID = tier.id }) {
+                        VStack(alignment: .leading, spacing: RvSpace.xxs) {
+                            Text(tier.name).rvStyle(RvType.titleS).foregroundStyle(Rv.text)
+                            let meta = [tier.detail, soldOut ? "Sold out" : tier.remaining.map { "\($0) left" }]
+                                .compactMap { $0 }.joined(separator: " · ")
+                            if !meta.isEmpty { Text(meta).rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted).lineLimit(2) }
                         }
+                        Spacer(minLength: 0)
+                        PriceText(amount: tier.price)
                     }
-                    Picker("Ticket tier", selection: $selectedTierID) {
-                        ForEach(tiers) { tier in Text("\(tier.name) · ₹\(tier.price.formatted())").tag(tier.id) }
-                    }
-                    .tint(.rvRed).foregroundStyle(Color.rvText)
-                    Text("1 entry").font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
-                    if wallet.isEnabled {
-                        Toggle("Pay with Rave Tokens", isOn: $useTokens).tint(.rvRed).foregroundStyle(Color.rvText)
-                    }
-                    if useTokens {
-                        Text("\(selectedTier?.price ?? 0) tokens · Available: \(wallet.balance.formatted())").foregroundStyle(Color.rvText)
-                    } else {
-                        Label("UPI · Cards · Net banking, secured by Cashfree", systemImage: "indianrupeesign.circle.fill")
-                            .font(.brand(.subheadline)).foregroundStyle(Color.rvText)
-                    }
-                    Text(useTokens ? "Your global token balance is charged when your ticket is confirmed. The server checks the ticket price and availability." : "You'll pay securely inside the app. Your pass is confirmed as soon as the payment succeeds.")
-                        .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
-                    HStack {
-                        Text("TOTAL"); Spacer(); Text("₹\((selectedTier?.price ?? 0).formatted())")
-                    }.font(.brand(.headline)).foregroundStyle(Color.rvText)
-                    if let errorMessage { Text(errorMessage).font(.brand(.footnote)).foregroundStyle(Color.rvRed) }
-                }
-                .padding(20).frame(maxWidth: 440)
-            }
-            .background(Color.rvBackground).toolbar(.hidden, for: .navigationBar)
-            .safeAreaInset(edge: .bottom) {
-                CheckoutBottomButton(title: isBooking ? "SAVING BOOKING…" : "BOOK PASS · ₹\((selectedTier?.price ?? 0).formatted())",
-                    enabled: !isBooking && !vault.isBusy && !payments.isBusy && selectedTier != nil && paymentIsValid && event.date > .now) {
-                    Task { await book() }
                 }
             }
-            .disabled(isBooking).interactiveDismissDisabled(isBooking)
-            .navigationDestination(item: $ticket) { saved in
-                VStack(spacing: 22) {
-                    Spacer()
-                    Image(systemName: "ticket.fill").font(.brand(size: 64)).foregroundStyle(Color.rvRed)
-                    Text("BOOKING SAVED").font(.brand(.title).bold()).foregroundStyle(Color.rvText)
-                    Text(saved.isActive ? "Your pass is confirmed and paid. Your entry pass is saved in Vault." : "Your payment is still confirming with the bank. Your pass will activate in Vault as soon as it's confirmed.")
-                        .multilineTextAlignment(.center).foregroundStyle(Color.rvTextMuted)
-                    Text("Booking reference: \(saved.id)").font(.brand(.caption).monospacedDigit()).textSelection(.enabled)
-                        .foregroundStyle(Color.rvTextMuted)
-                    Spacer()
-                    CheckoutBottomButton(title: "VIEW MY PASS", enabled: true, action: onCompleted)
-                }
-                .padding(20).frame(maxWidth: .infinity).background(Color.rvBackground)
-                .toolbar(.hidden, for: .navigationBar).navigationBarBackButtonHidden()
-            }
+            CheckoutGatewayChoice(tokens: tokenOption, tokensSelected: $tokensSelected, enabled: !isBooking)
+            if let errorMessage { RvBanner(message: errorMessage) }
         }
+        .interactiveDismissDisabled(isBooking)
         .task { await wallet.refresh() }
     }
-    private func book() async {
-        guard !isBooking, let tier = selectedTier, event.date > .now else { return }
+
+    private func proceed() async {
+        guard !isBooking, enabled, let tier = selectedTier else { return }
         isBooking = true
         errorMessage = nil
         defer { isBooking = false }
+        let payingTokens = payingWithTokens
+        let booked: Ticket
         do {
-            if useTokens {
-                tokenPaymentAttempted = true
-                let booked = try await vault.bookTicket(id: requestID, event: event, tier: tier, paymentMethodID: nil)
-                if let message = await WalletAPI.spendTokens(ticket: booked.id) {
-                    throw GatewayCheckout.PaymentError.message(message)
-                }
-                await vault.load()
-                await wallet.refresh()
-                ticket = vault.tickets.first { $0.id == booked.id } ?? booked
+            booked = try await vault.bookTicket(id: requestID, event: event, tier: tier, paymentMethodID: nil)
+        } catch {
+            reject((error as? LocalizedError)?.errorDescription ?? "We couldn't save your booking. Please try again.")
+            return
+        }
+        if payingTokens {
+            if let message = await WalletAPI.spendTokens(ticket: booked.id) {
+                reject(message)
                 return
             }
-            // Same server flow as Android: save the pass (pending), then pay through Cashfree via the
-            // shared `wallet` function, which checks price and seats and confirms the payment.
-            let booked = try await vault.bookTicket(id: requestID, event: event, tier: tier, paymentMethodID: nil)
-            if case .failed(let message) = try await GatewayCheckout.payTicket(booked.id) {
-                throw GatewayCheckout.PaymentError.message(message)
-            }
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            await wallet.refresh()
+            var paid = booked
+            paid.paymentMethod = "tokens"; paid.paymentStatus = "paid"; paid.status = "Confirmed"
+            onBooked(paid)
             await vault.load()
-            ticket = vault.tickets.first { $0.id == booked.id } ?? booked
+            return
+        }
+        do {
+            switch try await GatewayCheckout.payTicket(booked.id) {
+            case .paid:
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                var paid = booked
+                paid.paymentStatus = "paid"; paid.status = "Confirmed"
+                onBooked(paid)
+                await vault.load()
+            case .pending:
+                errorMessage = CheckoutCopy.paymentProcessing
+            case .failed(let message):
+                reject(message)
+            }
         } catch {
-            errorMessage = ((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
-                + " You can try again."
+            reject((error as? LocalizedError)?.errorDescription ?? "We couldn't save your booking. Please try again.")
+        }
+    }
+
+    private func reject(_ message: String) {
+        UINotificationFeedbackGenerator().notificationOccurred(.error)
+        errorMessage = message
+    }
+}
+
+private struct BookingSavedView: View {
+    let saved: Ticket
+    let onCompleted: () -> Void
+
+    var body: some View {
+        CheckoutConfirmedLayout(
+            symbol: "ticket.fill", eyebrow: "// Booking confirmed", title: "YOU'RE ON THE LIST",
+            message: saved.paymentMethod == "tokens" ? "Paid with Rave Tokens. Your pass is saved in Vault → Passes."
+                : saved.paymentStatus == "paid" ? "Payment received. Your pass is saved in Vault → Passes."
+                : "Your booking is saved in Vault → Passes.",
+            buttonTitle: "VIEW MY PASS", onDone: onCompleted
+        ) {
+            CheckoutReceiptRow(label: "Booking") {
+                Text(String(saved.id.suffix(8)).uppercased()).rvStyle(RvType.mono).foregroundStyle(Rv.text).textSelection(.enabled)
+            }
+            RvDivider()
+            CheckoutReceiptRow(label: "Tier") { Text(saved.tier.name).rvStyle(RvType.titleS).foregroundStyle(Rv.text) }
+            if let method = saved.paymentMethod {
+                RvDivider()
+                CheckoutReceiptRow(label: method == "tokens" || saved.paymentStatus == "paid" ? "Payment" : "Preference") {
+                    Text(method == "card" ? "CARD" : method == "tokens" ? "RAVE TOKENS" : "UPI")
+                        .rvStyle(RvType.monoS).foregroundStyle(Rv.text)
+                }
+            }
+        } extra: {
+            EmptyView()
         }
     }
 }
