@@ -132,6 +132,7 @@ struct MatchPersistenceTests {
 
 @MainActor
 private final class HistorySocialStub: SocialServicing {
+    func report(_ raverID: String, reason: String, details: String?) async throws {}
     var saved: SampleSocialSnapshot?
     var failWrites = false
     var failHistory = false

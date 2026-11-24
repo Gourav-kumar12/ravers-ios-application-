@@ -133,6 +133,7 @@ struct SocialTests {
 
 @MainActor
 private final class SocialStub: SocialServicing {
+    func report(_ raverID: String, reason: String, details: String?) async throws {}
     var sampleSnapshot: SampleSocialSnapshot?
     func sampleHistory() async throws -> SampleSocialSnapshot? { sampleSnapshot }
     func saveSampleHistory(_ history: SampleSocialHistory, revision: Int) async throws -> SampleSocialSnapshot {

@@ -155,10 +155,11 @@ struct EmailLoginView: View {
 
         VStack(spacing: 6) {
 
-            Text("By continuing you agree to our")
+            Text("You must be 18 or over. By continuing you agree to our")
                 .foregroundStyle(.white.opacity(0.65))
+                .multilineTextAlignment(.center)
 
-            Text("Terms & Privacy Policy.")
+            Link("Terms & Privacy Policy.", destination: URL(string: "https://theravers.app/privacy")!)
                 .foregroundColor(.red)
         }
         .frame(maxWidth: .infinity, alignment: .center)

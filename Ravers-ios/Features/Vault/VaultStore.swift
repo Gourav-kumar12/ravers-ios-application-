@@ -46,11 +46,9 @@ struct Order: Identifiable, Codable, Hashable {
         }
     }
     var isPaid: Bool { paymentStatus == "paid" && status != "Cancelled" }
-    // Partner membership starts when the order is saved. Online (Cashfree) orders
-    // count only once paid, so an abandoned checkout doesn't unlock Partner.
+    // Partner unlocks only once the order is paid (the server checks the same thing).
     var grantsPartnerAccess: Bool {
-        !items.isEmpty && status != "Cancelled" &&
-        (paymentStatus == "paid" || (paymentStatus == "pending" && paymentMethod != "online"))
+        !items.isEmpty && status != "Cancelled" && paymentStatus == "paid"
     }
     var statusLabel: String { paymentStatus == "pending" ? "Payment pending" : status }
 

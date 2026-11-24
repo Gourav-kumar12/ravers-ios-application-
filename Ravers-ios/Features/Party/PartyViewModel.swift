@@ -11,7 +11,7 @@ final class PartyViewModel {
     var genres: [String] = ["All", "Techno", "Melodic Techno", "House",
                             "Drum & Bass", "Minimal", "Psytrance"]
     var selectedGenre = "All"
-    var locationLabel = "Near HSR Layout, Bengaluru"
+    var locationLabel = "Upcoming parties"
 
     /// Events matching the selected genre chip.
     var filteredEvents: [Event] {
@@ -19,96 +19,31 @@ final class PartyViewModel {
         return events.filter { $0.genres.contains(selectedGenre) }
     }
 
+    var cancelledIDs: Set<String> = []
+    var isLoading = false
+    /// True once the feed came from the server or its disk cache (not the offline fallback).
+    var loaded = false
+    var errorMessage: String?
+
+    /// Shows the disk cache straight away, then replaces it with the server's parties. A failed
+    /// refresh keeps what is showing.
+    @MainActor
     func load() async {
-        guard events.isEmpty else { return }
-        events = PartyViewModel.sampleEvents
-    }
-
-    // MARK: - Sample data (until Supabase is wired)
-
-    private static var sampleEvents: [Event] {
-        let cal = Calendar.current
-        func date(_ day: Int) -> Date {
-            let upcoming = cal.date(byAdding: .day, value: day, to: .now) ?? .now
-            return cal.date(bySettingHour: 22, minute: 0, second: 0, of: upcoming) ?? upcoming
+        if !loaded, let cached = PartyRepository.cached() {
+            events = cached.events
+            cancelledIDs = cached.cancelledIDs
+            loaded = true
         }
-        return [
-            Event(
-                id: "evt-void-frequency",
-                name: "VOID FREQUENCY",
-                venue: "Warehouse 7, Peenya Industrial Area",
-                city: "Bengaluru",
-                distanceKm: 14.2,
-                date: date(8),
-                genres: ["Techno", "Industrial"],
-                fromPrice: 799,
-                imageName: "party-1",
-                passes: [
-                    Pass(id: "p1", name: "Phase 1", detail: "Entry", price: 799, remaining: 42),
-                    Pass(id: "p2", name: "Phase 2", detail: "Entry", price: 999, remaining: 120)
-                ],
-                startTimeText: "21:00",
-                endTimeText: "04:00",
-                lineup: [
-                    LineupSlot(time: "21:00", artist: "NULLPOINT"),
-                    LineupSlot(time: "23:00", artist: "Tremor Kaur"),
-                    LineupSlot(time: "01:00", artist: "ARKA"),
-                    LineupSlot(time: "03:00", artist: "ARKA b2b NULLPOINT", isHeadline: true)
-                ],
-                about: "Raw industrial techno inside a working warehouse. One room, one system, zero phones on the floor. Strict door, pass and ID only.",
-                goingCount: 412,
-                heldPass: HeldPass(tierName: "Phase 1", entries: 1, code: "RV70CS02XR5H2V"),
-                chatPreview: ChatPreview(
-                    isOpen: true,
-                    lastSender: "Aarav",
-                    lastMessage: "Earplugs at the bar are free this time. Take them."
-                )
-            ),
-            Event(
-                id: "evt-bassment-004",
-                name: "BASSMENT 004",
-                venue: "The Bunker, Lower Parel",
-                city: "Mumbai",
-                distanceKm: nil,
-                date: date(9),
-                genres: ["Drum & Bass", "Bass"],
-                fromPrice: 899,
-                imageName: "party-2",
-                passes: [
-                    Pass(id: "p1", name: "Phase 1", detail: "Entry", price: 899, remaining: 18)
-                ],
-                startTimeText: "21:00",
-                endTimeText: "04:00",
-                lineup: [
-                    LineupSlot(time: "21:00", artist: "NULLPOINT"),
-                    LineupSlot(time: "23:00", artist: "Tremor Kaur"),
-                    LineupSlot(time: "01:00", artist: "ARKA"),
-                    LineupSlot(time: "03:00", artist: "ARKA b2b NULLPOINT", isHeadline: true)
-                ],
-                about: "Raw industrial techno inside a working warehouse. One room, one system, zero phones on the floor. Strict door, pass and ID only.",
-                goingCount: 412,
-                heldPass: HeldPass(tierName: "Phase 1", entries: 1, code: "RV70CS02XR5H2V"),
-                chatPreview: ChatPreview(
-                    isOpen: true,
-                    lastSender: "Aarav",
-                    lastMessage: "Earplugs at the bar are free this time. Take them."
-                )
-            ),
-            Event(
-                id: "evt-bassment-005",
-                name: "BASSMENT 005",
-                venue: "The Bunker, Lower Parel",
-                city: "Delhi",
-                distanceKm: 20.4,
-                date: date(9),
-                genres: ["House"],
-                fromPrice: 899,
-                imageName: "party-3",
-                passes: [
-                    Pass(id: "p1", name: "Phase 1", detail: "Entry", price: 899, remaining: 18)
-                ]
-            )
-
-        ]
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            let feed = try await PartyRepository.fetch()
+            events = feed.events
+            cancelledIDs = feed.cancelledIDs
+            loaded = true
+            errorMessage = nil
+        } catch {
+            if !loaded { errorMessage = "Couldn't load parties. Check your connection and pull to refresh." }
+        }
     }
 }

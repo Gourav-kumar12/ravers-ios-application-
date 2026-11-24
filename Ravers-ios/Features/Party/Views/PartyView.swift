@@ -19,6 +19,16 @@ struct PartyView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     header
                     genreFilter
+                    if let error = model.errorMessage, model.events.isEmpty {
+                        Text(error).font(.system(size: 14)).foregroundStyle(Color.rvTextMuted)
+                            .frame(maxWidth: .infinity).padding(.vertical, 40)
+                    } else if model.loaded && model.filteredEvents.isEmpty {
+                        Text("No parties for this sound yet. Check back soon.")
+                            .font(.system(size: 14)).foregroundStyle(Color.rvTextMuted)
+                            .frame(maxWidth: .infinity).padding(.vertical, 40)
+                    } else if !model.loaded && model.isLoading {
+                        ProgressView().tint(.rvRed).frame(maxWidth: .infinity).padding(.vertical, 40)
+                    }
                     eventList
                 }
                 .padding(.horizontal, 18)
@@ -26,6 +36,7 @@ struct PartyView: View {
                 .padding(.bottom, 28)
             }
             .frame(maxWidth: 440)
+            .refreshable { await model.load() }
         }
         .task { await model.load() }
     }

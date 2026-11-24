@@ -177,9 +177,11 @@ private struct PaymentView: View {
                         optionCard(.online, icon: "indianrupeesign.circle.fill",
                                    title: "UPI · Cards · Net banking",
                                    subtitle: "GPay, PhonePe, Paytm & more · secured by Cashfree")
-                        optionCard(.tokens, icon: "circle.hexagongrid.fill",
-                                   title: "Ravers tokens",
-                                   subtitle: tokens.isLoading ? "Loading balance…" : "Available: \(tokens.available) tokens")
+                        if TokensFeature.enabled {
+                            optionCard(.tokens, icon: "circle.hexagongrid.fill",
+                                       title: "Ravers tokens",
+                                       subtitle: tokens.isLoading ? "Loading balance…" : "Available: \(tokens.available) tokens")
+                        }
                     }
 
                     Text(option == .online
@@ -314,9 +316,14 @@ private struct PaymentView: View {
                 placedOrder = try await tokens.buyOrder(id: requestID, items: items, address: address, fromVault: fromVault)
             case .online:
                 busyLabel = "OPENING PAYMENT…"
-                let order = try await OrderPaymentService.pay(id: requestID, items: items,
-                                                              address: address, fromVault: fromVault)
-                placedOrder = order
+                // Same server flow as Android: save the order (pending), then pay it through Cashfree
+                // via the shared `wallet` function, which sets the price and confirms the payment.
+                let order = try await vault.placeOrder(id: requestID, items: items, address: address,
+                                                       paymentMethod: "upi", fromVault: fromVault)
+                if case .failed(let message) = try await GatewayCheckout.payOrder(order.id) {
+                    throw GatewayCheckout.PaymentError.message(message)
+                }
+                placedOrder = (try? await OrderPaymentService.fetchOrder(id: requestID)) ?? order
             }
             await vault.load()
         } catch {
@@ -451,7 +458,7 @@ private struct OrderConfirmedView: View {
         guard let id = UUID(uuidString: shown.id) else { return }
         isChecking = true
         defer { isChecking = false }
-        _ = try? await OrderPaymentService.status(id: id)
+        _ = await GatewayCheckout.confirmRemembered(ref: shown.id)
         if let fresh = try? await OrderPaymentService.fetchOrder(id: id) {
             withAnimation { current = fresh }
             if fresh.isPaid { UINotificationFeedbackGenerator().notificationOccurred(.success) }

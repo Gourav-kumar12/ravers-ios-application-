@@ -7,6 +7,8 @@ protocol SocialServicing {
     func matches() async throws -> [PartnerMatch]
     func swipe(_ raverID: String, action: String) async throws
     func unmatch(_ matchID: String) async throws
+    /// Reports and blocks someone on the server (`report_partner`); also ends any open match.
+    func report(_ raverID: String, reason: String, details: String?) async throws
     func messages(_ match: PartnerMatch) async throws -> [ChatMessage]
     func send(_ text: String, id: UUID, match: PartnerMatch) async throws -> ChatMessage
     func eventRoom(_ eventID: String) async throws -> EventChatRoom
@@ -97,6 +99,15 @@ final class SocialService: SocialServicing {
         let (client, userID) = try await client()
         try await client.rpc("end_partner_match", params: ["p_match": matchID]).execute()
         try checkOwner(userID, client)
+    }
+    func report(_ raverID: String, reason: String, details: String?) async throws {
+        struct Params: Encodable { let p_target: String; let p_reason: String; let p_details: String? }
+        struct Result: Decodable { let ok: Bool }
+        let (client, userID) = try await client()
+        let result: Result = try await client.rpc("report_partner",
+            params: Params(p_target: raverID, p_reason: reason, p_details: details)).execute().value
+        try checkOwner(userID, client)
+        guard result.ok else { throw SocialError.unavailable }
     }
     func messages(_ match: PartnerMatch) async throws -> [ChatMessage] {
         let (client, userID) = try await client()

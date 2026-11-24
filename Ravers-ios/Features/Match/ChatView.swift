@@ -6,6 +6,7 @@ struct ChatView: View {
     @Environment(MatchStore.self) private var store
     @State private var draft = ""
     @State private var requestID = UUID()
+    @State private var showReport = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -53,8 +54,20 @@ struct ChatView: View {
                     Button("Unmatch", systemImage: "person.fill.xmark", role: .destructive) {
                         Task { if await store.unmatch(raver) { dismiss() } }
                     }.disabled(store.isBusy)
+                    Button("Report & block", systemImage: "exclamationmark.shield", role: .destructive) {
+                        showReport = true
+                    }.disabled(store.isBusy)
                 } label: { Image(systemName: "ellipsis") }
+                .accessibilityLabel("More")
             }
+        }
+        .sheet(isPresented: $showReport) {
+            ReportSheet(name: raver.name) { reason, details in
+                let ok = await store.reportAndBlock(raver, reason: reason, details: details)
+                if ok { showReport = false; dismiss() }
+                return ok
+            }
+            .presentationDetents([.large])
         }
         .onChange(of: draft) { _, _ in if !store.isSending { requestID = UUID() } }
         .task {
@@ -121,4 +134,4 @@ struct SocialChatComposer: View {
     }
 }
 
-#Preview { NavigationStack { ChatView(raver: MatchStore.sampleRavers[0]) }.environment(MatchStore()) }
+#Preview { NavigationStack { ChatView(raver: MatchStore.debugSampleRavers[0]) }.environment(MatchStore()) }

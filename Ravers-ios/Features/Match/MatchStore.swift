@@ -181,6 +181,26 @@ final class MatchStore {
             return false
         }
     }
+    /// Sends the report to the server (`report_partner`: saved for review, blocks both ways and ends
+    /// the match), then hides the person here. False if the report didn't reach the server.
+    func reportAndBlock(_ raver: RaverProfile, reason: String, details: String?) async -> Bool {
+        guard !isBusy else { return false }
+        candidates.removeAll { $0.id == raver.id }
+        if raver.isDemo { return await unmatch(raver) }
+        isUpdating = true
+        defer { isUpdating = false }
+        do {
+            let trimmed = details?.trimmingCharacters(in: .whitespacesAndNewlines)
+            try await service.report(raver.id, reason: reason, details: trimmed?.isEmpty == false ? String(trimmed!.prefix(1000)) : nil)
+            records.removeAll { $0.raver.id == raver.id }
+            messages[raver.id] = nil
+            if lastMatch?.id == raver.id { lastMatch = nil }
+            return true
+        } catch {
+            errorMessage = "Couldn't send your report. Check your connection and try again."
+            return false
+        }
+    }
     func thread(for raver: RaverProfile) -> [ChatMessage] { messages[raver.id] ?? [] }
     func loadMessages(for raver: RaverProfile) async {
         guard let pair = match(for: raver), !raver.isDemo, !isSending else { return }
@@ -274,7 +294,17 @@ final class MatchStore {
         defaults?.set(data, forKey: cacheKey)
     }
 
-    static let sampleRavers: [RaverProfile] = [
+    /// Made-up people that fill the deck while there are few real users. Debug builds only: App
+    /// Store and Play treat invented people in a matching feature as deceptive.
+    static var sampleRavers: [RaverProfile] {
+        #if DEBUG
+        debugSampleRavers
+        #else
+        []
+        #endif
+    }
+
+    static let debugSampleRavers: [RaverProfile] = [
         RaverProfile(id: "zoya", name: "Zoya", age: 26, distanceKm: 3.1, imageName: "raver-zoya",
             genres: ["Drum & Bass", "Techno"], artists: ["Sub Focus", "Nolsie"],
             anthem: "Hooked to Bassment 004",

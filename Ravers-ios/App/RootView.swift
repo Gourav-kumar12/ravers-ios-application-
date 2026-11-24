@@ -40,8 +40,11 @@ private struct AuthenticatedAppView: View {
     @State private var payments: PaymentMethodStore
     @State private var tokens: GlobalTokenStore
     @State private var profile = ProfileViewModel()
+    @State private var ageGate: AgeGateStore
+    @Environment(AuthViewModel.self) private var auth
 
     init(userID: UUID) {
+        _ageGate = State(initialValue: AgeGateStore(userID: userID))
         _vault = State(initialValue: VaultStore(userID: userID))
         _matches = State(initialValue: MatchStore(userID: userID))
         _payments = State(initialValue: PaymentMethodStore(userID: userID))
@@ -49,6 +52,16 @@ private struct AuthenticatedAppView: View {
     }
 
     var body: some View {
+        // 18+ gate before anything else (the server also enforces it for Partner).
+        if ageGate.state != .adult {
+            AgeGateView(store: ageGate, onSignOut: { Task { await auth.signOut() } })
+                .task { await ageGate.refresh() }
+        } else {
+            app.task { await ageGate.refresh() }
+        }
+    }
+
+    private var app: some View {
         MainTabView()
             .environment(vault)
             .environment(wishlist)
