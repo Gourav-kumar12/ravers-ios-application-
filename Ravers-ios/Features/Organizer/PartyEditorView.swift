@@ -11,7 +11,8 @@ private enum EditorStep: String, CaseIterable, Identifiable {
 }
 
 /// The step a draft problem belongs to.
-private func stepOf(_ problem: String) -> EditorStep {
+private func stepOf(_ problem: String, in draft: PartyDraft) -> EditorStep {
+    if draft.venueProblems.contains(where: { $0.field != "passes.zone_id" && draft.venueProblemLine($0) == problem }) { return .venue }
     if problem.hasPrefix("Pass") || problem.hasPrefix("Add 1–20 passes") { return .passes }
     if problem.hasPrefix("Lineup") { return .lineup }
     return .details
@@ -59,7 +60,7 @@ struct PartyEditorView: View {
             ScrollView(.horizontal) {
                 HStack(spacing: RvSpace.s) {
                     ForEach(EditorStep.allCases) { s in
-                        let count = problems.filter { stepOf($0) == s }.count
+                        let count = problems.filter { stepOf($0, in: draft) == s }.count
                         OrgSelectChip(count > 0 ? "\(s.rawValue) · \(count)" : s.rawValue, selected: step == s) { step = s }
                     }
                 }
@@ -240,6 +241,19 @@ struct PartyEditorView: View {
                     }
                     OrgField(label: "Perks", text: $draft.passes[i].perks, placeholder: "Entry before 11 PM, Free locker",
                              capitalization: .sentences, enabled: enabled, hint: "Separate with commas")
+                    let zones = draft.venuePlan?.zones ?? []
+                    if !zones.isEmpty || pass.zoneID != nil {
+                        Eyebrow("Zone")
+                        ScrollView(.horizontal) {
+                            HStack(spacing: RvSpace.s) {
+                                OrgSelectChip("None", selected: pass.zoneID == nil) { if enabled { draft.passes[i].zoneID = nil } }
+                                ForEach(zones) { z in
+                                    OrgSelectChip(z.name, selected: pass.zoneID == z.id) { if enabled { draft.passes[i].zoneID = z.id } }
+                                }
+                            }
+                        }
+                        .scrollIndicators(.hidden)
+                    }
                     ForEach(problems.filter { $0.hasPrefix("Pass \(i + 1):") }, id: \.self) { e in
                         Text(e).rvStyle(RvType.bodyS).foregroundStyle(Rv.redText)
                     }
@@ -263,17 +277,7 @@ struct PartyEditorView: View {
     // MARK: Venue
 
     @ViewBuilder private var venue: some View {
-        SectionHeader("Venue")
-        RvCard {
-            VStack(alignment: .leading, spacing: RvSpace.s) {
-                Text(draft.venuePlan == nil ? "Built-in warehouse room" : "Custom venue plan")
-                    .rvStyle(RvType.titleM).foregroundStyle(Rv.text)
-                Text(draft.venuePlan == nil
-                     ? "This party uses the built-in room. Venue plans are edited in the Android app."
-                     : "This party has its own venue plan. It's kept as is when you save here; edit it in the Android app.")
-                    .rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
-            }
-        }
+        VenueStep(draft: $draft, enabled: enabled)
     }
 
     // MARK: Review
@@ -293,9 +297,9 @@ struct PartyEditorView: View {
                 SectionHeader("To fix")
                 ForEach(problems, id: \.self) { p in
                     HStack(spacing: RvSpace.m) {
-                        Text("\(stepOf(p).rawValue): \(p)").rvStyle(RvType.bodyS).foregroundStyle(Rv.redText)
+                        Text("\(stepOf(p, in: draft).rawValue): \(p)").rvStyle(RvType.bodyS).foregroundStyle(Rv.redText)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        TextAction("Go") { step = stepOf(p) }
+                        TextAction("Go") { step = stepOf(p, in: draft) }
                     }
                 }
             }
@@ -335,7 +339,7 @@ struct PartyEditorView: View {
         Task {
             if let problem = await store.save(draft, isNew: isNew) {
                 message = problem
-                if let first = problems.first { step = stepOf(first) }
+                if let first = problems.first { step = stepOf(first, in: draft) }
                 return
             }
             isNew = false
