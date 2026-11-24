@@ -42,6 +42,8 @@ final class WalletStore {
     var balance: Int { snapshot?.balance ?? 0 }
     var history: [WalletSnapshot.HistoryItem] { snapshot?.history ?? [] }
     var isFrozen: Bool { snapshot?.isFrozen ?? false }
+    /// This phone's payer key exists and is registered (Android `WalletKeyState.Registered`).
+    var isKeyRegistered: Bool { kid != nil && walletID != nil && PayerKey.publicKeyRaw() != nil }
 
     private func key(_ name: String) -> String { "raverse.wallet.\(userID).\(name)" }
     private var kid: Int64? { defaults.object(forKey: key("kid")) as? Int64 }
