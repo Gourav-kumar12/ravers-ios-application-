@@ -2,11 +2,17 @@
 //  EventDetailView.swift
 //  Raverse-ios
 //
-//  Event detail (Screen 5). Hero, date/time, venue + distance, an active-pass
-//  card, the LINEUP, a "THE ROOM" blurb with attendees, and a chat preview.
+//  The party page, one to one with Android `EventDetailView.kt`: a 460pt parallax poster that sinks into the
+//  canvas, date / time / venue facts, the held pass as a ticket stub, lineup, about, the VENUE MAP with its 3D
+//  stage view, ticket tiers, the event group, and a frosted CTA bar.
 //
 
 import SwiftUI
+
+private let heroHeight: CGFloat = 460
+private let contentMaxWidth: CGFloat = 560
+/// Room left under the content for the frosted CTA bar.
+private let barClearance: CGFloat = 104
 
 struct EventDetailView: View {
     let event: Event
@@ -14,443 +20,393 @@ struct EventDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(VaultStore.self) private var vault
     @Environment(\.showVaultPasses) private var showVaultPasses
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var isSaved = false
     @State private var showBooking = false
+    @State private var bookingTierID: String?
     @State private var bookingWasSaved = false
     @State private var showPasses = false
+    @State private var showQr = false
+    @State private var showChat = false
+    @State private var scroll: CGFloat = 0
+    @State private var plan: VenuePlan
+    @State private var selectedZoneID: String?
 
-    private var savedTicket: Ticket? { vault.ticket(for: event.id) }
-    private var hasPass: Bool { savedTicket != nil }
+    init(event: Event) {
+        self.event = event
+        _plan = State(initialValue: VenuePlanLoader.cached(event.id))
+    }
+
+    private var ticket: Ticket? { vault.ticket(for: event.id) }
+    private var salesClosed: Bool { event.date <= .now }
     private var availableTiers: [Pass] {
-        if event.passes.isEmpty {
+        if event.passes.isEmpty && event.fromPrice > 0 {
             return [Pass(id: "general", name: "General admission", detail: "Entry", price: event.fromPrice)]
         }
         return event.passes.filter { ($0.remaining ?? 1) > 0 }.sorted { $0.price < $1.price }
     }
+    private var heldZoneID: String? { ticket.map { plan.zoneFor($0.tier).id } }
+    private var collapseRange: CGFloat { heroHeight - 120 }
+    private var collapse: CGFloat { min(max(scroll / collapseRange, 0), 1) }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 22) {
-                hero
-
-                VStack(alignment: .leading, spacing: 22) {
-                    dateTimeRow
-                    title
-                    locationRow
-                    if let ticket = savedTicket {
-                        if ticket.isActive, let code = ticket.code {
-                            passActiveCard(HeldPass(tierName: ticket.tier.name, entries: ticket.quantity, code: code))
-                        } else {
-                            Text("\(ticket.statusLabel). View this booking under Vault → Passes.")
-                                .font(.brand(.subheadline)).foregroundStyle(Color.rvTextMuted)
-                        }
+        ZStack(alignment: .top) {
+            Rv.background.ignoresSafeArea()
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    hero
+                    VStack(alignment: .leading, spacing: RvSpace.xxl) {
+                        facts
+                        if let ticket { HeldPassCard(ticket: ticket, onShowQr: { showQr = true }, onOpenVault: openPasses) }
+                        if !event.lineup.isEmpty { lineup }
+                        if let about = event.about { aboutSection(about) }
+                        VenueSection(plan: plan, passes: event.passes, heldZoneID: heldZoneID,
+                                     selectedZoneID: selectedZoneID ?? heldZoneID,
+                                     onSelect: { id in
+                                         UISelectionFeedbackGenerator().selectionChanged()
+                                         selectedZoneID = id
+                                     },
+                                     onBook: (ticket == nil && !salesClosed) ? { pass in
+                                         bookingTierID = pass.id
+                                         showBooking = true
+                                     } : nil)
+                        if !event.passes.isEmpty { tiers }
+                        eventGroup
+                        Color.clear.frame(height: barClearance)
                     }
-                    if !event.lineup.isEmpty { lineupSection }
-                    if let about = event.about { aboutSection(about) }
-                    eventChatEntry
+                    .frame(maxWidth: contentMaxWidth)
+                    .padding(.horizontal, RvSpace.gutter)
                 }
-                .padding(.horizontal, 18)
-                .padding(.bottom, 32)
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: 440)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in scroll = y }
+            .ignoresSafeArea(edges: .top)
+
+            topBar
         }
-        .background(Color.rvBackground)
-        .ignoresSafeArea(edges: .top)
+        .overlay(alignment: .bottom) { ctaBar }
         .toolbar(.hidden, for: .navigationBar)
-        .safeAreaInset(edge: .bottom) { passBar }
+        .task(id: event.id) { plan = await VenuePlanLoader.load(event.id) }
         .fullScreenCover(isPresented: $showBooking, onDismiss: {
             if bookingWasSaved {
                 bookingWasSaved = false
                 openPasses()
             }
         }) {
-            TicketCheckoutFlowView(event: event, tiers: availableTiers,
+            TicketCheckoutFlowView(event: event, tiers: availableTiers, initialTierID: bookingTierID,
                 onFinish: { showBooking = false },
                 onCompleted: { bookingWasSaved = true; showBooking = false })
         }
-        .navigationDestination(isPresented: $showPasses) {
-            VaultView(initialTab: .passes)
+        .sheet(isPresented: Binding(get: { showQr && ticket?.isActive == true }, set: { showQr = $0 })) {
+            if let ticket { PassQrSheet(event: event, ticket: ticket) { showQr = false } }
         }
-    }
-
-    // MARK: - Get pass CTA
-
-    private var passBar: some View {
-        Button {
-            if hasPass {
-                openPasses()
-                return
-            }
-            showBooking = true
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: hasPass ? "checkmark.circle.fill" : "ticket.fill")
-                    .font(.brand(size: 16, weight: .bold))
-                Text(passButtonTitle)
-                    .font(.brand(size: 15, weight: .heavy))
-                    .tracking(0.8)
-            }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            .frame(height: 54)
-            .background(hasPass ? Color.rvSurface : Color.rvRed,
-                        in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(hasPass ? Color.rvBorder : Color.clear, lineWidth: 1)
-            )
-        }
-        .buttonStyle(.plain)
-        .disabled(!hasPass && (availableTiers.isEmpty || event.date <= .now || vault.isBusy))
-        .padding(.horizontal, 18)
-        .padding(.top, 10)
-        .padding(.bottom, 8)
-        .background(.ultraThinMaterial)
-    }
-
-    private var passButtonTitle: String {
-        if savedTicket != nil { return "VIEW IN VAULT · PASSES" }
-        if event.date <= .now { return "EVENT ENDED" }
-        guard let tier = availableTiers.first else { return "SOLD OUT" }
-        return "GET PASS · FROM ₹\(tier.price)"
+        .navigationDestination(isPresented: $showPasses) { VaultView(initialTab: .passes) }
+        .navigationDestination(isPresented: $showChat) { EventChatView(event: event) }
     }
 
     private func openPasses() {
-        if let showVaultPasses {
-            showVaultPasses()
-        } else {
-            showPasses = true
+        if let showVaultPasses { showVaultPasses() } else { showPasses = true }
+    }
+
+    // MARK: - Top bar
+
+    private var topBar: some View {
+        RvTopBar(overImage: true, onBack: { dismiss() }) {
+            CircleIconButton(isSaved ? "bookmark.fill" : "bookmark",
+                             label: isSaved ? "Remove \(event.name) from saved" : "Save \(event.name)",
+                             tint: isSaved ? Rv.red : Rv.text, background: .black.opacity(0.45)) {
+                UISelectionFeedbackGenerator().selectionChanged()
+                isSaved.toggle()
+            }
+        }
+        .background(alignment: .top) {
+            Rv.background.opacity(0.94 * collapse)
+                .overlay(alignment: .bottom) { if collapse >= 1 { Rectangle().fill(Rv.hairline).frame(height: 1) } }
+                .ignoresSafeArea(edges: .top)
+        }
+    }
+
+    // MARK: - CTA bar
+
+    private var ctaBar: some View {
+        EventFrostedBar {
+            Group {
+                if let ticket, ticket.isActive {
+                    RvButton("VIEW PASS", variant: .secondary, symbol: "qrcode") { showQr = true }
+                } else if ticket != nil {
+                    RvButton("VIEW IN VAULT", variant: .secondary, symbol: "ticket") { openPasses() }
+                } else if salesClosed {
+                    RvButton("SALES CLOSED", variant: .secondary, enabled: false) {}
+                } else if let first = availableTiers.first {
+                    RvButton("GET PASS · FROM \(Fmt.rupees(first.price))", enabled: !vault.isBusy, symbol: "ticket.fill") {
+                        bookingTierID = nil
+                        showBooking = true
+                    }
+                } else {
+                    RvButton("SOLD OUT", variant: .secondary, enabled: false) {}
+                }
+            }
+            .frame(maxWidth: contentMaxWidth)
+            .padding(.horizontal, RvSpace.gutter).padding(.vertical, RvSpace.m)
         }
     }
 
     // MARK: - Hero
 
     private var hero: some View {
-        ZStack(alignment: .top) {
-            heroImage
-                .frame(height: 240)
-                .clipped()
-
-            // Fade the bottom of the image into the page background.
-            LinearGradient(
-                colors: [.black.opacity(0.55), .clear, .clear, Color.rvBackground],
-                startPoint: .top, endPoint: .bottom
-            )
-            .frame(height: 340)
-
-            HStack {
-                circleButton(system: "chevron.left") { dismiss() }
-                Spacer()
-                circleButton(system: isSaved ? "bookmark.fill" : "bookmark",
-                             tint: isSaved ? .rvRed : .rvText) { isSaved.toggle() }
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 56)
-        }
-    }
-
-    @ViewBuilder
-    private var heroImage: some View {
-        if UIImage(named: event.imageName) != nil {
-            Image(event.imageName).resizable().scaledToFill()
-        } else {
-            LinearGradient(colors: [Color.rvRedDeep, .black],
-                           startPoint: .topTrailing, endPoint: .bottomLeading)
-                .overlay(
-                    RadialGradient(colors: [Color.rvRed.opacity(0.55), .clear],
-                                   center: .init(x: 0.6, y: 0.35),
-                                   startRadius: 8, endRadius: 260)
-                )
-        }
-    }
-
-    private func circleButton(system: String, tint: Color = .rvText,
-                              action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: system)
-                .font(.brand(size: 15, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 40, height: 40)
-                .background(.black.opacity(0.45), in: Circle())
-                .overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: - Date / time
-
-    private var dateTimeRow: some View {
-        HStack {
-            Text(dateBadge)
-                .font(.brand(size: 11, weight: .bold, design: .monospaced))
-                .tracking(1.0)
-                .foregroundStyle(Color.rvText)
-                .padding(.horizontal, 11)
-                .padding(.vertical, 7)
-                .background(Color.white.opacity(0.06), in: Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
-
-            Spacer()
-
-            if let start = event.startTimeText, let end = event.endTimeText {
-                HStack(spacing: 6) {
-                    Image(systemName: "clock")
-                        .font(.brand(size: 11, weight: .semibold))
-                    Text("\(start) TO \(end)")
-                        .font(.brand(size: 12, weight: .bold, design: .monospaced))
-                        .tracking(0.5)
+        let parallax = !reduced
+        return ZStack(alignment: .bottom) {
+            Color.clear
+                .overlay {
+                    PartyPoster(imageName: event.imageName)
+                        .scaleEffect(parallax ? 1 + 0.06 * collapse : 1)
+                        .offset(y: parallax ? max(scroll, 0) * 0.5 : 0)
                 }
-                .foregroundStyle(Color.rvTextMuted)
+                .clipped()
+                .accessibilityHidden(true)
+            LinearGradient(stops: [
+                .init(color: .black.opacity(0.55), location: 0), .init(color: .clear, location: 0.25),
+                .init(color: .clear, location: 0.5), .init(color: Rv.background.opacity(0.85), location: 0.82),
+                .init(color: Rv.background, location: 1),
+            ], startPoint: .top, endPoint: .bottom)
+            Rv.background.opacity(0.7 * collapse)
+            VStack(alignment: .leading, spacing: RvSpace.m) {
+                if !event.genres.isEmpty {
+                    HStack(spacing: RvSpace.xs + RvSpace.xxs) { ForEach(event.genres.prefix(3), id: \.self) { RvChip($0) } }
+                }
+                Text(event.name.uppercased()).rvStyle(RvType.displayXL).foregroundStyle(Rv.text)
+                    .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
             }
+            .frame(maxWidth: contentMaxWidth, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, RvSpace.gutter).padding(.bottom, RvSpace.l)
         }
+        .frame(maxWidth: .infinity)
+        .frame(height: heroHeight)
+        .clipped()
     }
 
-    private var title: some View {
-        Text(event.name)
-            .font(.brand(size: 32, weight: .black))
-            .foregroundStyle(Color.rvText)
-    }
+    // MARK: - Facts
 
-    private var locationRow: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "mappin.and.ellipse")
-                .font(.brand(size: 12, weight: .semibold))
-                .foregroundStyle(Color.rvRed)
-            Text(locationText)
-                .font(.brand(size: 13, weight: .medium))
-                .foregroundStyle(Color.rvTextMuted)
-        }
-    }
-
-    // MARK: - Active pass card
-
-    private func passActiveCard(_ pass: HeldPass) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: "qrcode")
-                .font(.brand(size: 22, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 48, height: 48)
-                .background(Color.rvRed, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("PASS ACTIVE")
-                    .font(.brand(size: 13, weight: .heavy))
-                    .tracking(0.5)
-                    .foregroundStyle(Color.rvText)
-                Text("\(pass.tierName) · \(pass.entries) entry · \(pass.code)")
-                    .font(.brand(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Color.rvTextMuted)
-                    .lineLimit(1)
+    private var facts: some View {
+        VStack(alignment: .leading, spacing: RvSpace.l) {
+            HStack {
+                EventDateReadout(date: event.date)
+                Spacer()
+                if let start = event.startTimeText, let end = event.endTimeText {
+                    HStack(spacing: RvSpace.xs + RvSpace.xxs) {
+                        Image(systemName: "clock").font(.system(size: 13)).foregroundStyle(Rv.textMuted)
+                        Text("\(start) — \(end)").rvStyle(RvType.mono).foregroundStyle(Rv.text)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("From \(start) to \(end)")
+                }
             }
-
-            Spacer(minLength: 8)
-
-            Button { } label: {
-                Text("SHOW\nQR")
-                    .font(.brand(size: 11, weight: .bold))
-                    .multilineTextAlignment(.trailing)
-                    .foregroundStyle(Color.rvText)
+            RvDivider()
+            HStack(alignment: .top, spacing: RvSpace.m) {
+                Image(systemName: "mappin.and.ellipse").font(.system(size: 16)).foregroundStyle(Rv.red)
+                    .frame(width: 18).padding(.top, RvSpace.xxs)
+                VStack(alignment: .leading, spacing: RvSpace.xxs) {
+                    Text(event.venue).rvStyle(RvType.titleS).foregroundStyle(Rv.text)
+                    if !event.city.isEmpty { Text(event.city.uppercased()).rvStyle(RvType.monoS).foregroundStyle(Rv.textDim) }
+                }
             }
-            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
         }
-        .padding(16)
-        .background(Color.rvRed.opacity(0.10), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.rvRed.opacity(0.55), lineWidth: 1)
-        )
     }
 
     // MARK: - Lineup
 
-    private var lineupSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionHeader("LINEUP")
-
-            VStack(spacing: 0) {
-                ForEach(Array(event.lineup.enumerated()), id: \.element.id) { index, slot in
-                    HStack(spacing: 18) {
-                        Text(slot.time)
-                            .font(.brand(size: 12, weight: .bold, design: .monospaced))
-                            .foregroundStyle(Color.rvTextMuted)
-                            .frame(width: 44, alignment: .leading)
-                        Text(slot.artist)
-                            .font(.brand(size: 14, weight: slot.isHeadline ? .heavy : .regular))
-                            .foregroundStyle(Color.rvText)
-                        Spacer()
+    private var lineup: some View {
+        VStack(alignment: .leading, spacing: RvSpace.m) {
+            SectionHeader("Lineup")
+            RvCard(padding: 0) {
+                ForEach(Array(event.lineup.enumerated()), id: \.offset) { i, slot in
+                    if i > 0 { RvDivider() }
+                    let headline = slot.isHeadline
+                    HStack(spacing: 0) {
+                        Rectangle().fill(headline ? Rv.red : Rv.borderStrong).frame(width: 3, height: headline ? 32 : 12)
+                        Spacer().frame(width: RvSpace.m)
+                        Text(slot.time).rvStyle(RvType.mono).foregroundStyle(headline ? Rv.red : Rv.textDim)
+                            .frame(width: 56, alignment: .leading)
+                        VStack(alignment: .leading, spacing: RvSpace.xxs) {
+                            if headline { Eyebrow("Headliner", color: Rv.red) }
+                            Text(headline ? slot.artist.uppercased() : slot.artist)
+                                .rvStyle(headline ? RvType.displayS : RvType.titleS).foregroundStyle(Rv.text)
+                        }
+                        Spacer(minLength: 0)
                     }
-                    .padding(.vertical, 14)
-
-                    if index < event.lineup.count - 1 {
-                        Rectangle()
-                            .fill(Color.white.opacity(0.07))
-                            .frame(height: 1)
-                    }
+                    .frame(minHeight: 56)
+                    .padding(.horizontal, RvSpace.l).padding(.vertical, RvSpace.m)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(slot.time), \(slot.artist)" + (headline ? ", headliner" : ""))
                 }
             }
-            .padding(.horizontal, 16)
-            .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(Color.white.opacity(0.08), lineWidth: 1)
-            )
         }
     }
-
-    // MARK: - About / attendees
 
     private func aboutSection(_ text: String) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            sectionHeader(event.aboutTitle)
+        VStack(alignment: .leading, spacing: RvSpace.m) {
+            SectionHeader(event.aboutTitle)
+            Text(text).rvStyle(RvType.body).foregroundStyle(Rv.textMuted).fixedSize(horizontal: false, vertical: true)
+        }
+    }
 
-            Text(text)
-                .font(.brand(size: 14, weight: .regular))
-                .foregroundStyle(Color.rvTextMuted)
-                .lineSpacing(4)
-                .fixedSize(horizontal: false, vertical: true)
+    // MARK: - Tickets
 
-            if let going = event.goingCount {
-                HStack(spacing: 10) {
-                    avatarStack
-                    HStack(spacing: 5) {
-                        Image(systemName: "person.2.fill")
-                            .font(.brand(size: 11, weight: .semibold))
-                        Text("\(going) going")
-                            .font(.brand(size: 13, weight: .semibold))
+    private var tiers: some View {
+        VStack(alignment: .leading, spacing: RvSpace.m) {
+            SectionHeader("Tickets")
+            RvCard(padding: 0) {
+                ForEach(Array(event.passes.sorted { $0.price < $1.price }.enumerated()), id: \.element.id) { i, pass in
+                    if i > 0 { RvDivider() }
+                    let soldOut = pass.remaining == 0
+                    HStack(spacing: 0) {
+                        Rectangle().fill(plan.zoneFor(pass).color).frame(width: 3, height: 32)
+                        Spacer().frame(width: RvSpace.m)
+                        VStack(alignment: .leading, spacing: RvSpace.xxs) {
+                            Text(pass.name).rvStyle(RvType.titleS).foregroundStyle(Rv.text)
+                            if let detail = pass.detail { Text(detail).rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted) }
+                        }
+                        Spacer(minLength: RvSpace.s)
+                        VStack(alignment: .trailing, spacing: RvSpace.xxs) {
+                            PriceText(amount: pass.price)
+                            if let remaining = pass.remaining {
+                                if soldOut {
+                                    Text("SOLD OUT").rvStyle(RvType.monoS).foregroundStyle(Rv.textDim)
+                                } else {
+                                    Text("\(remaining) LEFT").rvStyle(RvType.monoS)
+                                        .foregroundStyle(remaining <= 20 ? Rv.warning : Rv.textDim)
+                                }
+                            }
+                        }
                     }
-                    .foregroundStyle(Color.rvTextMuted)
+                    .padding(RvSpace.l)
+                    .opacity(soldOut ? 0.45 : 1)
+                    .accessibilityElement(children: .combine)
                 }
             }
         }
     }
 
-    private var avatarStack: some View {
-        HStack(spacing: -10) {
-            ForEach(0..<3, id: \.self) { i in
-                Circle()
-                    .fill(LinearGradient(colors: [Color.rvRed, Color.rvRedDeep],
-                                         startPoint: .top, endPoint: .bottom))
-                    .frame(width: 28, height: 28)
-                    .overlay(
-                        Image(systemName: "person.fill")
-                            .font(.brand(size: 11))
-                            .foregroundStyle(.white.opacity(0.85))
-                    )
-                    .overlay(Circle().stroke(Color.rvBackground, lineWidth: 2))
-                    .zIndex(Double(3 - i))
-            }
-        }
-    }
+    // MARK: - Event group
 
-    // MARK: - Chat preview
-
-    private var eventChatEntry: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("EVENT GROUP", systemImage: "bubble.left.and.bubble.right.fill")
-                .font(.brand(.headline)).foregroundStyle(Color.rvText)
-            Text(savedTicket?.grantsEventChat == true
-                 ? "Meet the other ticket holders heading to this event."
-                 : "Buy a ticket to join this event's group. Your access opens after payment is confirmed.")
-                .font(.brand(.subheadline)).foregroundStyle(Color.rvTextMuted)
-            NavigationLink { EventChatView(event: event) } label: {
-                Label("Open event group", systemImage: "person.3.fill")
-                    .font(.brand(.subheadline).bold()).foregroundStyle(Color.rvRed)
-            }
-            .disabled(savedTicket?.grantsEventChat != true)
-        }
-        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 18))
-    }
-
-    private func chatCard(_ chat: ChatPreview) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                HStack(spacing: 8) {
-                    Image(systemName: "bubble.left.and.bubble.right.fill")
-                        .font(.brand(size: 12, weight: .semibold))
-                        .foregroundStyle(Color.rvRed)
-                    Text("FREQUENCY CHAT")
-                        .font(.brand(size: 13, weight: .heavy))
-                        .tracking(0.5)
-                        .foregroundStyle(Color.rvText)
+    private var eventGroup: some View {
+        let enabled = ticket?.grantsEventChat == true
+        let message: String = {
+            if enabled { return "Talk to the other pass holders heading to this one." }
+            if ticket?.paymentStatus == "pending" { return "Your access opens once payment is confirmed." }
+            if ticket != nil { return "The group is open to confirmed pass holders only." }
+            return "Book a pass to join this event's group. Access opens once payment is confirmed."
+        }()
+        return VStack(alignment: .leading, spacing: RvSpace.m) {
+            SectionHeader("Event group")
+            RvCard {
+                HStack(alignment: .top, spacing: RvSpace.m) {
+                    Image(systemName: enabled ? "bubble.left.and.bubble.right.fill" : "lock")
+                        .font(.system(size: 16)).foregroundStyle(enabled ? Rv.red : Rv.textMuted)
+                        .frame(width: 18).padding(.top, RvSpace.xxs)
+                    VStack(alignment: .leading, spacing: RvSpace.xs) {
+                        Text("Pass holders only").rvStyle(RvType.titleS).foregroundStyle(Rv.text)
+                        Text(message).rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                Spacer()
-                Text(chat.isOpen ? "OPEN" : "CLOSED")
-                    .font(.brand(size: 11, weight: .bold))
-                    .foregroundStyle(Color.rvTextMuted)
+                .accessibilityElement(children: .combine)
+                Spacer().frame(height: RvSpace.l)
+                RvButton("OPEN EVENT GROUP", variant: .secondary, enabled: enabled, symbol: "person.3.fill", height: 48) {
+                    showChat = true
+                }
             }
+        }
+    }
+}
 
-            HStack(spacing: 10) {
-                Circle()
-                    .fill(LinearGradient(colors: [Color.rvRed, Color.rvRedDeep],
-                                         startPoint: .top, endPoint: .bottom))
-                    .frame(width: 26, height: 26)
-                    .overlay(
-                        Image(systemName: "person.fill")
-                            .font(.brand(size: 10)).foregroundStyle(.white.opacity(0.85))
-                    )
-                Text("\(chat.lastSender): ") .font(.brand(size: 13, weight: .bold))
-                    .foregroundStyle(Color.rvText)
-                 Text(chat.lastMessage)
-                    .font(.brand(size: 13, weight: .regular))
-                    .foregroundStyle(Color.rvTextMuted)
+// MARK: - Your pass
+
+private func entries(_ n: Int) -> String { n == 1 ? "1 entry" : "\(n) entries" }
+
+private struct HeldPassCard: View {
+    let ticket: Ticket
+    let onShowQr: () -> Void
+    let onOpenVault: () -> Void
+
+    var body: some View {
+        let pending = ticket.paymentStatus == "pending"
+        VStack(alignment: .leading, spacing: RvSpace.s) {
+            EventTicketStub(splitFraction: 0.62, accent: pending ? Rv.warning : Rv.red) {
+                Eyebrow("Your pass", color: pending ? Rv.warning : Rv.red)
+                Spacer().frame(height: RvSpace.s)
+                Text(ticket.tier.name.uppercased()).rvStyle(RvType.displayS).foregroundStyle(Rv.text).lineLimit(1)
+                Spacer().frame(height: RvSpace.xs)
+                Text("\(entries(ticket.quantity)) · \(ticket.statusLabel)".uppercased()).rvStyle(RvType.monoS)
+                    .foregroundStyle(Rv.textMuted)
+            } bottom: {
+                HStack {
+                    VStack(alignment: .leading, spacing: RvSpace.xxs) {
+                        Eyebrow(ticket.code != nil ? "Code" : "Booking", color: Rv.textDim)
+                        Text(ticket.code ?? String(ticket.id.prefix(8)).uppercased()).rvStyle(RvType.mono)
+                            .foregroundStyle(Rv.text).lineLimit(1)
+                    }
+                    .accessibilityElement(children: .combine)
+                    Spacer(minLength: RvSpace.s)
+                    if ticket.isActive {
+                        RvButton("SHOW QR", variant: .secondary, symbol: "qrcode", height: 48, action: onShowQr)
+                            .frame(width: 136)
+                    } else {
+                        TextAction("VIEW IN VAULT", action: onOpenVault)
+                    }
+                }
             }
-            .lineLimit(1)
+            .opacity(pending ? 0.5 : 1)
+            if pending {
+                Text("PAYMENT PENDING — not valid for entry yet").rvStyle(RvType.monoS).foregroundStyle(Rv.warning)
+            }
         }
-        .padding(16)
-        .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.white.opacity(0.08), lineWidth: 1)
-        )
     }
+}
 
-    // MARK: - Helpers
+private struct PassQrSheet: View {
+    let event: Event
+    let ticket: Ticket
+    let onDone: () -> Void
 
-    private func sectionHeader(_ text: String) -> some View {
-        Text(text)
-            .font(.brand(size: 18, weight: .heavy))
-            .tracking(0.5)
-            .foregroundStyle(Color.rvText)
-    }
-
-    private var dateBadge: String {
-        let f = DateFormatter()
-        f.dateFormat = "EEE, d MMM"
-        return f.string(from: event.date).uppercased()
-    }
-
-    private var locationText: String {
-        if let km = event.distanceKm {
-            return "\(event.venue) · \(String(format: "%.1f", km)) km away"
+    var body: some View {
+        let content = ticket.code ?? ticket.id
+        ScrollView {
+            VStack(spacing: RvSpace.m) {
+                Eyebrow("Your pass", color: Rv.red)
+                Text(event.name.uppercased()).rvStyle(RvType.displayS).foregroundStyle(Rv.text).multilineTextAlignment(.center)
+                Text("\(ticket.tier.name) · \(entries(ticket.quantity))".uppercased()).rvStyle(RvType.monoS)
+                    .foregroundStyle(Rv.textMuted)
+                EventQrImage(content: content, label: "Entry QR code for \(event.name)").padding(.vertical, RvSpace.s)
+                Text(content).rvStyle(RvType.mono).foregroundStyle(Rv.text).textSelection(.enabled)
+                Text("Show this at the door.").rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
+                RvButton("DONE", variant: .ghost, height: 48, action: onDone).padding(.top, RvSpace.s)
+            }
+            .padding(.horizontal, RvSpace.gutter).padding(.top, RvSpace.xl).padding(.bottom, RvSpace.l)
         }
-        return "\(event.venue), \(event.city)"
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Rv.surface)
+        .presentationCornerRadius(RvRadius.l)
     }
 }
 
 #Preview {
     NavigationStack {
-        EventDetailView(
-            event: Event(
-                id: "x", name: "VOID FREQUENCY",
-                venue: "Warehouse 7, Peenya Industrial Area", city: "Bengaluru",
-                distanceKm: 14.2, date: .now, genres: ["Techno", "Industrial"],
-                fromPrice: 799, imageName: "party-1",
-                passes: [],
-                startTimeText: "21:00", endTimeText: "04:00",
-                lineup: [
-                    LineupSlot(time: "21:00", artist: "NULLPOINT"),
-                    LineupSlot(time: "23:00", artist: "Tremor Kaur"),
-                    LineupSlot(time: "01:00", artist: "ARKA"),
-                    LineupSlot(time: "03:00", artist: "ARKA b2b NULLPOINT", isHeadline: true)
-                ],
-                about: "Raw industrial techno inside a working warehouse. One room, one system, zero phones on the floor. Strict door, pass and ID only.",
-                goingCount: 412,
-                heldPass: HeldPass(tierName: "Phase 1", entries: 1, code: "RV70CS02XN5H2V"),
-                chatPreview: ChatPreview(isOpen: true, lastSender: "Aarav",
-                                         lastMessage: "Earplugs at the bar are free this time. Take them.")
-            )
-        )
+        EventDetailView(event: Event(
+            id: "x", name: "VOID FREQUENCY", venue: "Warehouse 7, Peenya Industrial Area", city: "Bengaluru",
+            distanceKm: 14.2, date: .now.addingTimeInterval(86400 * 5), genres: ["Techno", "Industrial"],
+            fromPrice: 799, imageName: "party-1",
+            passes: [Pass(id: "p1", name: "Phase 1", detail: "Entry", price: 799, remaining: 12),
+                     Pass(id: "pit", name: "Front pit", detail: "Barrier access", price: 1499, remaining: 40),
+                     Pass(id: "deck", name: "VIP deck", detail: "Private bar", price: 2999, remaining: nil)],
+            startTimeText: "21:00", endTimeText: "04:00",
+            lineup: [LineupSlot(time: "21:00", artist: "NULLPOINT"),
+                     LineupSlot(time: "03:00", artist: "ARKA b2b NULLPOINT", isHeadline: true)],
+            about: "Raw industrial techno inside a working warehouse."))
         .environment(VaultStore())
         .environment(PaymentMethodStore())
     }
