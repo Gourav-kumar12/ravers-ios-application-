@@ -9,6 +9,9 @@ struct TicketCheckoutFlowView: View {
     let onCompleted: () -> Void
     @Environment(VaultStore.self) private var vault
     @Environment(PaymentMethodStore.self) private var payments
+    @Environment(GlobalTokenStore.self) private var tokens
+    @State private var useTokens = false
+    @State private var tokenPaymentAttempted = false
     @State private var selectedTierID: String
     @State private var selectedMethodID: UUID?
     @State private var paymentDraft = PaymentMethodDraft()
@@ -23,6 +26,7 @@ struct TicketCheckoutFlowView: View {
     }
     private var selectedTier: Pass? { tiers.first { $0.id == selectedTierID } }
     private var paymentIsValid: Bool {
+        if useTokens { return (selectedTier?.price ?? 0) > 0 && (tokenPaymentAttempted || tokens.available >= (selectedTier?.price ?? 0)) && !tokens.isLoading }
         if let selectedMethodID, let method = payments.methods.first(where: { $0.id == selectedMethodID }) {
             return (try? PaymentMethodDraft(method: method).value()) != nil
         }
@@ -47,8 +51,13 @@ struct TicketCheckoutFlowView: View {
                     }
                     .tint(.rvRed).foregroundStyle(Color.rvText)
                     Text("1 entry").font(.footnote).foregroundStyle(Color.rvTextMuted)
-                    CheckoutPaymentChoice(selectedID: $selectedMethodID, draft: $paymentDraft)
-                    Text("Your booking will be saved with payment pending. No payment is collected on this screen. Your event group opens after payment confirmation.")
+                    Toggle("Pay with Ravers tokens", isOn: $useTokens).tint(.rvRed).foregroundStyle(Color.rvText)
+                    if useTokens {
+                        Text("\(selectedTier?.price ?? 0) tokens · Available: \(tokens.available)").foregroundStyle(Color.rvText)
+                    } else {
+                        CheckoutPaymentChoice(selectedID: $selectedMethodID, draft: $paymentDraft)
+                    }
+                    Text(useTokens ? "Your global token balance is charged when your ticket is confirmed. The server checks the ticket price and availability." : "Your booking will be saved with payment pending. No payment is collected on this screen. Your event group opens after payment confirmation.")
                         .font(.footnote).foregroundStyle(Color.rvTextMuted)
                     HStack {
                         Text("TOTAL"); Spacer(); Text("₹\((selectedTier?.price ?? 0).formatted())")
@@ -60,7 +69,7 @@ struct TicketCheckoutFlowView: View {
             .background(Color.rvBackground).toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .bottom) {
                 CheckoutBottomButton(title: isBooking ? "SAVING BOOKING…" : "BOOK PASS · ₹\((selectedTier?.price ?? 0).formatted())",
-                    enabled: !isBooking && !vault.isBusy && !payments.isBusy && selectedTier != nil && paymentIsValid && event.date > .now) {
+                    enabled: !isBooking && !vault.isBusy && !payments.isBusy && !tokens.isBusy && selectedTier != nil && paymentIsValid && event.date > .now) {
                     Task { await book() }
                 }
             }
@@ -70,13 +79,13 @@ struct TicketCheckoutFlowView: View {
                     Spacer()
                     Image(systemName: "ticket.fill").font(.system(size: 64)).foregroundStyle(Color.rvRed)
                     Text("BOOKING SAVED").font(.title.bold()).foregroundStyle(Color.rvText)
-                    Text("Payment is pending. Your booking and chosen payment preference are saved in your account.")
+                    Text(saved.isActive ? "Your ticket is confirmed and paid with tokens. Your entry pass is saved in your account." : "Payment is pending. Your booking and chosen payment preference are saved in your account.")
                         .multilineTextAlignment(.center).foregroundStyle(Color.rvTextMuted)
                     Text("Booking reference: \(saved.id)").font(.caption.monospaced()).textSelection(.enabled)
                         .foregroundStyle(Color.rvTextMuted)
                     if let method = saved.paymentMethod {
-                        Label(method == "card" ? "Card preference saved" : "UPI preference saved",
-                              systemImage: method == "card" ? "creditcard" : "indianrupeesign.circle")
+                        Label(method == "tokens" ? "Paid with tokens" : (method == "card" ? "Card preference saved" : "UPI preference saved"),
+                              systemImage: method == "tokens" ? "circle.circle" : (method == "card" ? "creditcard" : "indianrupeesign.circle"))
                             .font(.subheadline).foregroundStyle(Color.rvText)
                     }
                     Spacer()
@@ -86,6 +95,7 @@ struct TicketCheckoutFlowView: View {
                 .toolbar(.hidden, for: .navigationBar).navigationBarBackButtonHidden()
             }
         }
+        .task { await tokens.load() }
     }
     private func book() async {
         guard !isBooking, let tier = selectedTier, event.date > .now else { return }
@@ -93,6 +103,12 @@ struct TicketCheckoutFlowView: View {
         errorMessage = nil
         defer { isBooking = false }
         do {
+            if useTokens {
+                tokenPaymentAttempted = true
+                ticket = try await tokens.buyTicket(id: requestID, event: event, tier: tier)
+                await vault.load()
+                return
+            }
             let method = try await payments.resolve(selectedID: selectedMethodID, draft: paymentDraft)
             selectedMethodID = method.id
             ticket = try await vault.bookTicket(id: requestID, event: event, tier: tier, paymentMethodID: method.id)

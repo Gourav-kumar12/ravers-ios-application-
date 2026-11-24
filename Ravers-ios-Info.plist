@@ -17,5 +17,33 @@
 	<string>$(SUPABASE_URL)</string>
 	<key>SUPABASE_ANON_KEY</key>
 	<string>$(SUPABASE_ANON_KEY)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan a Ravers Receive QR to choose who receives your event tokens.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Send and receive signed Ravers token transfers with nearby phones without internet.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>upi</string>
+		<string>tez</string>
+		<string>phonepe</string>
+		<string>paytmmp</string>
+		<string>bhim</string>
+		<string>credpay</string>
+		<string>amazonpay</string>
+		<string>whatsapp-consumer</string>
+		<string>navipay</string>
+		<string>mobikwik</string>
+		<string>myairtel</string>
+		<string>popclubapp</string>
+		<string>super</string>
+		<string>kiwi</string>
+		<string>simplypayupi</string>
+		<string>postpe</string>
+		<string>tnupi</string>
+		<string>fpupi</string>
+		<string>imobile</string>
+		<string>payzapp</string>
+		<string>snapmint</string>
+	</array>
 </dict>
 </plist>

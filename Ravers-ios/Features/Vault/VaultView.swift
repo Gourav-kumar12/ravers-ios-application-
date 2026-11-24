@@ -96,30 +96,61 @@ struct VaultView: View {
 
             Spacer()
 
-            partnerKeyBadge
+            tokenWalletButton
         }
     }
 
-    private var partnerKeyBadge: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "key.fill")
-                .font(.system(size: 11, weight: .bold))
-            VStack(alignment: .leading, spacing: 1) {
-                Text("PARTNER KEY")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .tracking(1.0)
-                Text(vault.hasPartnerAccess ? "ACTIVE" : "LOCKED")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .tracking(1.0)
+    private var tokenWalletButton: some View {
+        NavigationLink {
+            GlobalTokenWalletView()
+        } label: {
+            HStack(spacing: 10) {
+                RaversTokenIcon(size: 36)
+
+                Rectangle()
+                    .fill(
+                        LinearGradient(
+                            colors: [.clear, Color.rvText.opacity(0.3), .clear],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: 1, height: 26)
+
+                Text("RAVERS")
+                    .font(.system(size: 12, weight: .light))
+                    .tracking(1)
+                    .foregroundStyle(Color.rvText)
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(
+                LinearGradient(
+                    colors: [Color.rvRedDeep.opacity(0.7), Color.rvSurface, Color.rvRedDeep.opacity(0.4)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                in: Capsule()
+            )
+            .background(Color.rvSurface, in: Capsule())
+            .overlay(
+                Capsule()
+                    .stroke(
+                        LinearGradient(
+                            colors: [Color.rvText.opacity(0.5), Color.rvRed.opacity(0.75), Color.rvRedDeep, Color.rvText.opacity(0.25)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+                    .allowsHitTesting(false)
+            )
+            .shadow(color: .rvRed.opacity(0.18), radius: 10, x: 0, y: 3)
         }
-        .foregroundStyle(Color.rvRed)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.rvRed.opacity(0.6), lineWidth: 1)
-        )
+        .buttonStyle(.plain)
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityLabel("Ravers token wallet")
+        .accessibilityIdentifier("vaultTokenWalletButton")
     }
 
     // MARK: - Segmented tabs

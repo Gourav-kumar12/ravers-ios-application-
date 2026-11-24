@@ -1,0 +1,64 @@
+// Isolated PostgreSQL accounting tests, no provider calls or real money.
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+const {PGlite}=await import(pathToFileURL(process.env.PGLITE_MODULE??'/private/tmp/ravers-global-token-tests/node_modules/@electric-sql/pglite/dist/index.js').href);
+const db=new PGlite();
+const A='11111111-1111-4111-8111-111111111111',B='22222222-2222-4222-8222-222222222222';
+let checks=0;
+const eq=(a,b)=>{assert.deepEqual(a,b);checks++;};
+const rejects=async f=>{await assert.rejects(f);checks++;};
+async function role(r,u=A){await db.exec(`reset role;set role ${r}`);await db.query("select set_config('request.jwt.claim.sub',$1,false)",[u]);}
+async function rpc(name,args=[]){return (await db.query(`select public.${name}(${args.map((_,i)=>'$'+(i+1)).join(',')}) value`,args)).rows[0]?.value;}
+const begin=(n,id=crypto.randomUUID(),u=A)=>rpc('global_token_begin_paid_topup',[u,id,n,'test_gateway']);
+const attach=(id,session,url='https://payments.example.test/checkout')=>rpc('global_token_attach_checkout',[id,session,url]);
+const capture=(session,payment,amount,currency='INR')=>rpc('global_token_confirm_gateway_topup',['test_gateway',session,payment,amount,currency]);
+const snapshot=()=>rpc('global_token_snapshot');
+try{
+ await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+ create schema auth;create table auth.users(id uuid primary key,email text unique,email_confirmed_at timestamptz,is_anonymous boolean default false);
+ create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+ grant usage on schema auth,public to authenticated,anon,service_role;
+ create table public.profiles(id uuid primary key,display_name text);
+ insert into auth.users values('${A}','admin@example.test',now(),false),('${B}','receiver@example.test',now(),false);
+ insert into public.profiles values('${A}','Admin'),('${B}','Receiver');`);
+ for(const name of ['202610230001_commerce.sql','202611160001_global_tokens.sql','202611160002_token_checkout.sql','202611160003_token_profile_totals.sql','202611160004_automatic_token_topups.sql'])await db.exec(await readFile(new URL('../migrations/'+name,import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../migrations/202611160004_automatic_token_topups.sql',import.meta.url),'utf8'));
+ await db.exec(`insert into public.token_admins(user_id) values('${A}')`);
+ await role('authenticated');
+ await rejects(()=>rpc('global_token_request_topup',[crypto.randomUUID(),500]));
+ await rejects(()=>rpc('global_token_review_topup',[crypto.randomUUID(),true,'fake-receipt']));
+ await rejects(()=>begin(500));await rejects(()=>capture('fake','fake',50000));
+ await rejects(()=>rpc('global_token_abort_gateway_checkout',[crypto.randomUUID()]));
+ eq((await snapshot()).account.balance,0);
+ await rpc('global_token_set_receiver',[B,true]);
+ eq((await rpc('global_token_admin_data')).topups,[]);
+ await role('service_role');
+ const t=await begin(500);eq(t.status,'pending');eq(t.funding_source,'gateway');
+ eq((await begin(500,t.id)).id,t.id);
+ await rejects(()=>begin(501,t.id));await rejects(()=>begin(500,t.id,B));
+ await rejects(()=>attach(t.id,'session-1','http://payments.example.test/checkout'));
+ const ready=await attach(t.id,'session-1');eq(ready.checkout_url,'https://payments.example.test/checkout');
+ eq((await attach(t.id,'session-1')).id,t.id);await rejects(()=>attach(t.id,'session-other'));
+ await rejects(()=>capture('missing','payment-1',50000));await rejects(()=>capture('session-1','payment-1',500));await rejects(()=>capture('session-1','payment-1',50000,'USD'));
+ await role('authenticated');eq((await snapshot()).account.balance,0);
+ await rejects(()=>rpc('global_token_cancel_topup',[t.id]));
+ await role('service_role');eq((await capture('session-1','payment-1',50000)).status,'confirmed');
+ await capture('session-1','payment-1',50000);await rejects(()=>capture('session-1','payment-other',50000));
+ await role('authenticated');eq((await snapshot()).account.balance,500);eq((await snapshot()).account.total_added,500);eq((await snapshot()).ledger.length,1);
+ await role('service_role');
+ eq((await rpc('global_token_fail_gateway_topup',['test_gateway','session-1','failed'])).status,'confirmed');
+ const duplicate=await begin(500);await attach(duplicate.id,'session-2');await rejects(()=>capture('session-2','payment-1',50000));
+ const later=await begin(100);await attach(later.id,'session-3');eq((await rpc('global_token_fail_gateway_topup',['test_gateway','session-3','failed'])).status,'failed');
+ eq((await capture('session-3','payment-3',10000)).status,'confirmed');
+ const abandoned=await begin(10);await rpc('global_token_abort_gateway_checkout',[abandoned.id]);
+ await rpc('global_token_abort_gateway_checkout',[t.id]);
+ await role('authenticated');eq((await snapshot()).account.balance,600);eq((await snapshot()).account.total_added,600);
+ eq((await snapshot()).topups.find(x=>x.id===abandoned.id).status,'failed');
+ const payment=await rpc('global_token_create_payment',[crypto.randomUUID(),100,5]);
+ await role('authenticated',B);eq((await rpc('global_token_redeem',[payment.qr,true])).status,'confirmed');eq((await snapshot()).account.balance,100);
+ await role('authenticated');eq((await snapshot()).account.balance,500);eq((await rpc('global_token_admin_data')).topups,[]);
+ await db.exec('reset role');eq((await db.query('select token_balance,token_total_added from public.profiles where id=$1',[A])).rows[0],{token_balance:500,token_total_added:600});
+ await role('anon');await rejects(()=>begin(500));await rejects(()=>capture('session-3','payment-3',10000));
+ console.log(`PASS: ${checks} automatic top-up accounting checks (no admin funding, private fulfillment, session/amount/currency binding, replay, late capture, failures and wallet spending).`);
+}finally{await db.close();}

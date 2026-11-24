@@ -46,6 +46,7 @@ struct HomeView: View {
                     }
                 }
                 .frame(maxWidth: 420)
+                
             }
             .navigationDestination(for: Product.self) { product in
                 ProductDetailView(
@@ -106,8 +107,6 @@ struct HomeView: View {
                         .frame(width: 100, height: 100)
                     
                 }
-        
-                
             }
             
             Spacer()
@@ -138,6 +137,7 @@ struct HomeView: View {
                     .font(.system(size: 24, weight: .regular))
                     .foregroundStyle(.white)
             }
+            .frame(height: 40)
         }
     }
 }

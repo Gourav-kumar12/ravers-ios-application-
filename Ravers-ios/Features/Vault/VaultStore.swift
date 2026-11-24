@@ -35,12 +35,22 @@ struct Order: Identifiable, Codable, Hashable {
 
     var paymentMethodID: UUID? = nil
 
-    var paymentLabel: String { paymentMethod == "card" ? "Card" : "UPI" }
+    var paymentLabel: String {
+        switch paymentMethod {
+        case "tokens": "Ravers tokens"
+        case "card": "Card"
+        case "netbanking": "Net banking"
+        case "wallet": "Wallet"
+        case "online": "Online payment"
+        default: "UPI"
+        }
+    }
     var isPaid: Bool { paymentStatus == "paid" && status != "Cancelled" }
-    // Partner membership starts when the order is saved, independently of payment collection.
+    // Partner membership starts when the order is saved. Online (Cashfree) orders
+    // count only once paid, so an abandoned checkout doesn't unlock Partner.
     var grantsPartnerAccess: Bool {
         !items.isEmpty && status != "Cancelled" &&
-        (paymentStatus == "pending" || paymentStatus == "paid")
+        (paymentStatus == "paid" || (paymentStatus == "pending" && paymentMethod != "online"))
     }
     var statusLabel: String { paymentStatus == "pending" ? "Payment pending" : status }
 

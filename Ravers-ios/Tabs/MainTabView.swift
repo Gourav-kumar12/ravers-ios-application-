@@ -72,10 +72,12 @@ struct MainTabView: View {
 }
 
 #Preview {
+    let userID = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
     MainTabView()
         .environment(VaultStore())
         .environment(WishlistStore())
         .environment(MatchStore())
         .environment(ProfileViewModel())
         .environment(PaymentMethodStore())
+        .environment(GlobalTokenStore(userID: userID))
 }

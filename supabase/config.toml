@@ -1,0 +1,6 @@
+project_id = "raverse-ios"
+
+# Authentication is checked with auth.getUser in the handler, including projects
+# using publishable keys / asymmetric JWT signing. No mutation accepts anon users.
+[functions.token-wallet]
+verify_jwt = false

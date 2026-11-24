@@ -3,8 +3,8 @@
 //  Raverse-ios
 //
 //  The "Order now" flow, presented from the product screen: Address details →
-//  Payment preference → Confirmation. Supabase stores the order before the
-//  confirmation appears. Payment stays pending until confirmed by a payment backend.
+//  Payment (Cashfree in-app checkout or Ravers tokens) → Payment successful.
+//  Orders are stored in Supabase and marked paid only by the server.
 //
 
 import SwiftUI
@@ -134,6 +134,8 @@ private struct AddressView: View {
 
 // MARK: - Payment
 
+private enum PayOption { case online, tokens }
+
 private struct PaymentView: View {
     let items: [VaultItem]
     let fromVault: Bool
@@ -142,16 +144,18 @@ private struct PaymentView: View {
     let onOrderCompleted: () -> Void
 
     @Environment(VaultStore.self) private var vault
-
-    @Environment(PaymentMethodStore.self) private var payments
-    @State private var selectedMethodID: UUID?
-    @State private var paymentDraft = PaymentMethodDraft()
+    @Environment(GlobalTokenStore.self) private var tokens
+    @State private var option: PayOption = .online
+    @State private var tokenPaymentAttempted = false
     @State private var placedOrder: Order?
+    /// Same ID across retries, so a cancelled/failed attempt reuses one order and
+    /// one Cashfree session instead of creating duplicates.
     @State private var requestID = UUID()
-    @State private var isPlacingOrder = false
+    @State private var busyLabel: String?
     @State private var errorMessage: String?
 
     private var total: Int { items.reduce(0) { $0 + $1.total } }
+    private var isBusy: Bool { busyLabel != nil }
 
     var body: some View {
         ZStack {
@@ -165,9 +169,22 @@ private struct PaymentView: View {
 
                     deliveringTo
 
-                    CheckoutPaymentChoice(selectedID: $selectedMethodID, draft: $paymentDraft)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("PAY WITH")
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .tracking(1)
+                            .foregroundStyle(Color.rvTextMuted)
+                        optionCard(.online, icon: "indianrupeesign.circle.fill",
+                                   title: "UPI · Cards · Net banking",
+                                   subtitle: "GPay, PhonePe, Paytm & more · secured by Cashfree")
+                        optionCard(.tokens, icon: "circle.hexagongrid.fill",
+                                   title: "Ravers tokens",
+                                   subtitle: tokens.isLoading ? "Loading balance…" : "Available: \(tokens.available) tokens")
+                    }
 
-                    Text("Your order will be saved with payment pending. No payment is collected on this screen.")
+                    Text(option == .online
+                         ? "You'll pay securely inside the app. Your order is confirmed as soon as the payment succeeds."
+                         : "Tokens are deducted only when the order is confirmed. Insufficient tokens leave your balance unchanged.")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Color.rvTextMuted)
 
@@ -181,15 +198,16 @@ private struct PaymentView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .bottom) {
-            CheckoutBottomButton(title: isPlacingOrder ? "SAVING ORDER…" : "PLACE ORDER · " + priceString(total),
-                                 enabled: !items.isEmpty && !isPlacingOrder && !vault.isBusy && !payments.isBusy && paymentIsValid) {
-                Task { await placeOrder() }
+            CheckoutBottomButton(title: busyLabel ?? payTitle,
+                                 enabled: !items.isEmpty && !isBusy && !vault.isBusy && !tokens.isBusy && paymentIsValid) {
+                Task { await pay() }
             }
         }
-        .disabled(isPlacingOrder)
-        .interactiveDismissDisabled(isPlacingOrder)
-        .navigationBarBackButtonHidden(isPlacingOrder)
-        .alert("Couldn't place order", isPresented: Binding(
+        .disabled(isBusy)
+        .task { await tokens.load() }
+        .interactiveDismissDisabled(isBusy)
+        .navigationBarBackButtonHidden(isBusy)
+        .alert("Payment not completed", isPresented: Binding(
             get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
         )) { Button("OK", role: .cancel) { } } message: { Text(errorMessage ?? "") }
         .navigationDestination(item: $placedOrder) { order in
@@ -198,6 +216,44 @@ private struct PaymentView: View {
                 onFinish()
             }
         }
+    }
+
+    private var payTitle: String {
+        option == .online ? "PAY " + priceString(total) : "PAY \(total.formatted()) TOKENS"
+    }
+
+    private func optionCard(_ value: PayOption, icon: String, title: String, subtitle: String) -> some View {
+        let selected = option == value
+        return Button {
+            withAnimation(.snappy(duration: 0.2)) { option = value }
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(selected ? Color.rvRed : Color.rvTextMuted)
+                    .frame(width: 30)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Color.rvText)
+                    Text(subtitle)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color.rvTextMuted)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Image(systemName: selected ? "largecircle.fill.circle" : "circle")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(selected ? Color.rvRed : Color.rvBorder)
+            }
+            .padding(14)
+            .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(selected ? Color.rvRed : Color.rvBorder, lineWidth: selected ? 1.5 : 1)
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     private var deliveringTo: some View {
@@ -225,10 +281,13 @@ private struct PaymentView: View {
     }
 
     private var paymentIsValid: Bool {
-        if let selectedMethodID, let method = payments.methods.first(where: { $0.id == selectedMethodID }) {
-            return (try? PaymentMethodDraft(method: method).value()) != nil
+        guard total > 0 else { return false }
+        switch option {
+        case .online: return true
+        // A lost response may already have debited this request. Permit a retry
+        // with the same ID so the server can return its saved receipt.
+        case .tokens: return (tokenPaymentAttempted || tokens.available >= total) && !tokens.isLoading
         }
-        return selectedMethodID == nil && (try? paymentDraft.value()) != nil
     }
 
     private var totalRow: some View {
@@ -244,18 +303,25 @@ private struct PaymentView: View {
         .padding(.top, 4)
     }
 
-    private func placeOrder() async {
-        guard !isPlacingOrder else { return }
-        isPlacingOrder = true
-        defer { isPlacingOrder = false }
+    private func pay() async {
+        guard !isBusy else { return }
+        defer { busyLabel = nil }
         do {
-            let method = try await payments.resolve(selectedID: selectedMethodID, draft: paymentDraft)
-            selectedMethodID = method.id
-            placedOrder = try await vault.placeOrder(id: requestID, items: items, address: address,
-                                                     paymentMethod: method.kind.rawValue,
-                                                     fromVault: fromVault, paymentMethodID: method.id)
+            switch option {
+            case .tokens:
+                busyLabel = "PAYING WITH TOKENS…"
+                tokenPaymentAttempted = true
+                placedOrder = try await tokens.buyOrder(id: requestID, items: items, address: address, fromVault: fromVault)
+            case .online:
+                busyLabel = "OPENING PAYMENT…"
+                let order = try await OrderPaymentService.pay(id: requestID, items: items,
+                                                              address: address, fromVault: fromVault)
+                placedOrder = order
+            }
+            await vault.load()
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            if option == .online { errorMessage! += "\n\nYou have not been charged. You can try again." }
         }
     }
 
@@ -270,63 +336,145 @@ private struct OrderConfirmedView: View {
     let order: Order
     let onFinish: () -> Void
 
+    @State private var appeared = false
+    @State private var current: Order?
+    @State private var isChecking = false
+
+    private var shown: Order { current ?? order }
+    private var paid: Bool { shown.isPaid }
+
     var body: some View {
         ZStack {
             Color.rvBackground.ignoresSafeArea()
 
-            VStack(spacing: 20) {
-                Spacer()
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 18) {
+                    ZStack {
+                        Circle()
+                            .fill((paid ? Color.green : Color.orange).opacity(0.15))
+                            .frame(width: 132, height: 132)
+                            .scaleEffect(appeared ? 1 : 0.4)
+                        Circle()
+                            .fill(paid ? Color.green : Color.orange)
+                            .frame(width: 92, height: 92)
+                            .scaleEffect(appeared ? 1 : 0.2)
+                        Image(systemName: paid ? "checkmark" : "clock")
+                            .font(.system(size: 40, weight: .heavy))
+                            .foregroundStyle(.white)
+                            .scaleEffect(appeared ? 1 : 0.1)
+                            .opacity(appeared ? 1 : 0)
+                    }
+                    .padding(.top, 40)
 
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 72, weight: .bold))
-                    .foregroundStyle(Color.rvRed)
+                    VStack(spacing: 6) {
+                        Text(paid ? "PAYMENT SUCCESSFUL" : "PAYMENT PROCESSING")
+                            .font(.system(size: 13, weight: .heavy, design: .monospaced))
+                            .tracking(1.5)
+                            .foregroundStyle(paid ? Color.green : Color.orange)
+                        Text(priceString(shown.total))
+                            .font(.system(size: 40, weight: .heavy))
+                            .foregroundStyle(Color.rvText)
+                        Text(paid ? "Your order is confirmed 🎉" : "We'll confirm your order as soon as the bank does.")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(Color.rvTextMuted)
+                            .multilineTextAlignment(.center)
+                    }
+                    .opacity(appeared ? 1 : 0)
+                    .offset(y: appeared ? 0 : 12)
 
-                Text("ORDER PLACED")
-                    .font(.system(size: 26, weight: .heavy))
-                    .tracking(1.5)
-                    .foregroundStyle(Color.rvText)
+                    VStack(spacing: 0) {
+                        detailRow("Order ID", "#" + String(shown.id.prefix(8)).uppercased(), mono: true)
+                        divider
+                        detailRow("Paid via", shown.paymentLabel)
+                        divider
+                        detailRow("Items", "\(shown.items.reduce(0) { $0 + $1.quantity })")
+                        divider
+                        detailRow("Status", paid ? "Confirmed" : "Payment pending")
+                        divider
+                        detailRow("Date", shown.placedAt.formatted(date: .abbreviated, time: .shortened))
+                    }
+                    .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.rvBorder, lineWidth: 1))
+                    .opacity(appeared ? 1 : 0)
 
-                Text("Your order has been saved. Payment is pending. View your items and delivery details under Vault → Orders.")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(Color.rvTextMuted)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 40)
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: "shippingbox.fill")
+                            .foregroundStyle(Color.rvRed)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("DELIVERING TO " + shown.address.name.uppercased())
+                                .font(.system(size: 12, weight: .heavy))
+                                .foregroundStyle(Color.rvText)
+                            Text(shown.address.oneLine)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Color.rvTextMuted)
+                            Text(shown.address.phone)
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Color.rvTextMuted)
+                        }
+                        Spacer()
+                    }
+                    .padding(14)
+                    .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.rvBorder, lineWidth: 1))
+                    .opacity(appeared ? 1 : 0)
 
-                Text("Order reference: \(order.id)")
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Color.rvTextMuted)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 24)
+                    if !paid && shown.paymentMethod != "tokens" {
+                        Button(isChecking ? "Checking…" : "Check payment status") {
+                            Task { await recheck() }
+                        }
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(Color.rvRed)
+                        .disabled(isChecking)
+                    }
 
-                VStack(spacing: 6) {
-                    Text("ORDER TOTAL " + priceString(order.total))
-                        .font(.system(size: 13, weight: .heavy, design: .monospaced))
-                        .foregroundStyle(Color.rvText)
-                    Text(order.paymentLabel)
+                    Text("Track it anytime under Vault → Orders.")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Color.rvTextMuted)
                 }
-                .padding(.top, 4)
-
-                Spacer()
-
-                Button(action: onFinish) {
-                    Text("DONE")
-                        .font(.system(size: 15, weight: .bold))
-                        .tracking(1)
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 54)
-                        .background(Color.rvRed, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 24)
-                .padding(.bottom, 20)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 24)
             }
             .frame(maxWidth: 440)
         }
+        .safeAreaInset(edge: .bottom) {
+            CheckoutBottomButton(title: "DONE", enabled: true, action: onFinish)
+        }
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
+        .onAppear {
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.6)) { appeared = true }
+            if order.isPaid { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+        }
+    }
+
+    private func recheck() async {
+        guard let id = UUID(uuidString: shown.id) else { return }
+        isChecking = true
+        defer { isChecking = false }
+        _ = try? await OrderPaymentService.status(id: id)
+        if let fresh = try? await OrderPaymentService.fetchOrder(id: id) {
+            withAnimation { current = fresh }
+            if fresh.isPaid { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+        }
+    }
+
+    private var divider: some View {
+        Rectangle().fill(Color.rvBorder).frame(height: 1).padding(.horizontal, 14)
+    }
+
+    private func detailRow(_ title: String, _ value: String, mono: Bool = false) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color.rvTextMuted)
+            Spacer()
+            Text(value)
+                .font(.system(size: 13, weight: .bold, design: mono ? .monospaced : .default))
+                .foregroundStyle(Color.rvText)
+                .textSelection(.enabled)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
     }
 
     private func priceString(_ value: Int) -> String {
@@ -459,4 +607,5 @@ struct CheckoutBottomButton: View {
     )
     .environment(VaultStore())
     .environment(PaymentMethodStore())
+    .environment(GlobalTokenStore(userID: UUID()))
 }

@@ -23,6 +23,7 @@ struct ProfileView: View {
     @Environment(VaultStore.self) private var vault
     @Environment(ProfileViewModel.self) private var model
     @Environment(AuthViewModel.self) private var auth
+    @Environment(GlobalTokenStore.self) private var tokens
     @State private var showEditProfile = false
     @State private var showHostRave = false
     @State private var ticket: UpcomingPass?
@@ -50,6 +51,20 @@ struct ProfileView: View {
                             emailPrompt
                         }
                         statsRow
+                        if tokens.canReceive {
+                            NavigationLink { GlobalTokenReceiveView() } label: {
+                                Label("Receive tokens", systemImage: "qrcode.viewfinder")
+                                    .font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(18)
+                                    .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 18))
+                            }.foregroundStyle(Color.rvText)
+                        }
+                        if tokens.isAdmin {
+                            NavigationLink { GlobalTokenAdminView() } label: {
+                                Label("Token administration", systemImage: "person.badge.key")
+                                    .font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(18)
+                                    .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 18))
+                            }.foregroundStyle(Color.rvText)
+                        }
                         upcomingSection
                         hostRaveCard
     
@@ -81,6 +96,8 @@ struct ProfileView: View {
             }
         }
         .task { await model.load(forceRefresh: true) }
+        .task { await tokens.load() }
+        .refreshable { await tokens.load(); await model.load(forceRefresh: true) }
         .onChange(of: model.settings) { _, _ in model.scheduleSettingsSave() }
         .alert("Profile sync issue", isPresented: Binding(
             get: { model.errorMessage != nil },
@@ -628,4 +645,5 @@ private struct TicketQRView: View {
         .environment(VaultStore())
         .environment(ProfileViewModel())
         .environment(AuthViewModel())
+        .environment(GlobalTokenStore(userID: UUID()))
 }

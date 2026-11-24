@@ -13,6 +13,11 @@
 		35B9F07C306481630026B499 /* Realtime in Frameworks */ = {isa = PBXBuildFile; productRef = 35B9F07B306481630026B499 /* Realtime */; };
 		35B9F07E306481630026B499 /* Storage in Frameworks */ = {isa = PBXBuildFile; productRef = 35B9F07D306481630026B499 /* Storage */; };
 		35B9F080306481630026B499 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 35B9F07F306481630026B499 /* Supabase */; };
+		CF5FA001306481630026B499 /* CashfreePG in Frameworks */ = {isa = PBXBuildFile; productRef = CF5FA002306481630026B499 /* CashfreePG */; };
+		CF5FA011306481630026B499 /* CashfreePGCoreSDK in Frameworks */ = {isa = PBXBuildFile; productRef = CF5FA012306481630026B499 /* CashfreePGCoreSDK */; };
+		CF5FA013306481630026B499 /* CashfreePGUISDK in Frameworks */ = {isa = PBXBuildFile; productRef = CF5FA014306481630026B499 /* CashfreePGUISDK */; };
+		CF5FA015306481630026B499 /* CashfreeAnalyticsSDK in Frameworks */ = {isa = PBXBuildFile; productRef = CF5FA016306481630026B499 /* CashfreeAnalyticsSDK */; };
+		CF5FA017306481630026B499 /* CFNetworkSDK in Frameworks */ = {isa = PBXBuildFile; productRef = CF5FA018306481630026B499 /* CFNetworkSDK */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -39,9 +44,22 @@
 		9AB2D1000000000000000001 /* Ravers-ios/Core/Supabase/Secrets.example.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "Ravers-ios/Core/Supabase/Secrets.example.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		9AB2D2000000000000000001 /* Exceptions for "Ravers-ios" folder in "Ravers-ios" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Resources/Fonts/.gitkeep,
+			);
+			target = 35522CDF302359DC00BA644B /* Ravers-ios */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		35522CE2302359DC00BA644B /* Ravers-ios */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				9AB2D2000000000000000001 /* Exceptions for "Ravers-ios" folder in "Ravers-ios" target */,
+			);
 			path = "Ravers-ios";
 			sourceTree = "<group>";
 		};
@@ -68,6 +86,11 @@
 				35B9F076306481630026B499 /* Auth in Frameworks */,
 				35B9F07E306481630026B499 /* Storage in Frameworks */,
 				35B9F07C306481630026B499 /* Realtime in Frameworks */,
+				CF5FA001306481630026B499 /* CashfreePG in Frameworks */,
+				CF5FA011306481630026B499 /* CashfreePGCoreSDK in Frameworks */,
+				CF5FA013306481630026B499 /* CashfreePGUISDK in Frameworks */,
+				CF5FA015306481630026B499 /* CashfreeAnalyticsSDK in Frameworks */,
+				CF5FA017306481630026B499 /* CFNetworkSDK in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -135,6 +158,11 @@
 				35B9F07B306481630026B499 /* Realtime */,
 				35B9F07D306481630026B499 /* Storage */,
 				35B9F07F306481630026B499 /* Supabase */,
+				CF5FA002306481630026B499 /* CashfreePG */,
+				CF5FA012306481630026B499 /* CashfreePGCoreSDK */,
+				CF5FA014306481630026B499 /* CashfreePGUISDK */,
+				CF5FA016306481630026B499 /* CashfreeAnalyticsSDK */,
+				CF5FA018306481630026B499 /* CFNetworkSDK */,
 			);
 			productName = "Raverse-ios";
 			productReference = 35522CE0302359DC00BA644B /* Ravers-ios.app */;
@@ -220,6 +248,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				35B9F074306481630026B499 /* XCRemoteSwiftPackageReference "supabase-swift" */,
+				CF5FA003306481630026B499 /* XCRemoteSwiftPackageReference "core-ios-sdk" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 35522CE1302359DC00BA644B /* Products */;
@@ -753,6 +782,14 @@
 				minimumVersion = 2.5.1;
 			};
 		};
+		CF5FA003306481630026B499 /* XCRemoteSwiftPackageReference "core-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/cashfree/core-ios-sdk.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.2.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -785,6 +822,31 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 35B9F074306481630026B499 /* XCRemoteSwiftPackageReference "supabase-swift" */;
 			productName = Supabase;
+		};
+		CF5FA002306481630026B499 /* CashfreePG */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = CF5FA003306481630026B499 /* XCRemoteSwiftPackageReference "core-ios-sdk" */;
+			productName = CashfreePG;
+		};
+		CF5FA012306481630026B499 /* CashfreePGCoreSDK */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = CF5FA003306481630026B499 /* XCRemoteSwiftPackageReference "core-ios-sdk" */;
+			productName = CashfreePGCoreSDK;
+		};
+		CF5FA014306481630026B499 /* CashfreePGUISDK */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = CF5FA003306481630026B499 /* XCRemoteSwiftPackageReference "core-ios-sdk" */;
+			productName = CashfreePGUISDK;
+		};
+		CF5FA016306481630026B499 /* CashfreeAnalyticsSDK */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = CF5FA003306481630026B499 /* XCRemoteSwiftPackageReference "core-ios-sdk" */;
+			productName = CashfreeAnalyticsSDK;
+		};
+		CF5FA018306481630026B499 /* CFNetworkSDK */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = CF5FA003306481630026B499 /* XCRemoteSwiftPackageReference "core-ios-sdk" */;
+			productName = CFNetworkSDK;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
