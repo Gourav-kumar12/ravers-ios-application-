@@ -2,50 +2,24 @@
 //  LoadingScreen.swift
 //  Ravers-ios
 //
-//  Created by Gourav  on 07/08/26.
+//  Android LoadingScreen: a plain black screen at first (the launch intro usually covers session
+//  restore). If it is still loading after 0.8 s, the brand loader shows so it never looks stuck.
 //
 
 import SwiftUI
 
 struct LoadingScreen: View {
+    @State private var showLoader = false
+
     var body: some View {
         ZStack {
-            //bg-color
-            Color(.black)
-                .ignoresSafeArea()
-            
-            VStack{
-                
-                Spacer()
-            
-                //logo
-                Image("logo")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 300, height: 300)
-                    .background(Color(.systemBackground))
-                    .cornerRadius(10)
-                
-                //animation
-                Spacer()
-                
-                VStack {
-                    Image(systemName: "waveform")
-                        .font(.brand(size: 60))
-                    // make it big
-                        .foregroundStyle(.white)
-                    // visible on black (or .red for brand)
-                        .symbolEffect(
-                            .variableColor.iterative.hideInactiveLayers.reversing,
-                            options: .repeat(.continuous)
-                        )
-                }
-                
-                 Spacer()
-            }
-            
+            Rv.background.ignoresSafeArea()
+            if showLoader { RvLoader(color: Rv.red, height: 32).transition(.opacity) }
         }
-        
+        .task {
+            try? await Task.sleep(for: .milliseconds(800))
+            withAnimation(.easeOut(duration: 0.2)) { showLoader = true }
+        }
     }
 }
 
