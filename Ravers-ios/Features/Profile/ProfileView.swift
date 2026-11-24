@@ -24,6 +24,7 @@ struct ProfileView: View {
     @Environment(ProfileViewModel.self) private var model
     @Environment(AuthViewModel.self) private var auth
     @Environment(GlobalTokenStore.self) private var tokens
+    @Environment(OrganizerStore.self) private var organizer
     @State private var showEditProfile = false
     @State private var showHostRave = false
     @State private var ticket: UpcomingPass?
@@ -51,14 +52,30 @@ struct ProfileView: View {
                             emailPrompt
                         }
                         statsRow
-                        if tokens.canReceive {
+                        if organizer.role.isOrganizer {
+                            NavigationLink { OrganizerView() } label: {
+                                HStack(spacing: 14) {
+                                    Image(systemName: "person.text.rectangle").font(.title3).foregroundStyle(Color.rvRed)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Organizer").font(.headline)
+                                        Text(organizer.role == .superAdmin ? "Party pages, teams and totals" : "Your parties and team totals")
+                                            .font(.footnote).foregroundStyle(Color.rvTextMuted)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").foregroundStyle(Color.rvTextMuted)
+                                }
+                                .padding(18)
+                                .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 18))
+                            }.foregroundStyle(Color.rvText)
+                        }
+                        if TokensFeature.enabled && tokens.canReceive {
                             NavigationLink { GlobalTokenReceiveView() } label: {
                                 Label("Receive tokens", systemImage: "qrcode.viewfinder")
                                     .font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(18)
                                     .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 18))
                             }.foregroundStyle(Color.rvText)
                         }
-                        if tokens.isAdmin {
+                        if TokensFeature.enabled && tokens.isAdmin {
                             NavigationLink { GlobalTokenAdminView() } label: {
                                 Label("Token administration", systemImage: "person.badge.key")
                                     .font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(18)
@@ -97,7 +114,7 @@ struct ProfileView: View {
         }
         .task { await model.load(forceRefresh: true) }
         .task { await tokens.load() }
-        .refreshable { await tokens.load(); await model.load(forceRefresh: true) }
+        .refreshable { await tokens.load(); await organizer.refreshRole(); await model.load(forceRefresh: true) }
         .onChange(of: model.settings) { _, _ in model.scheduleSettingsSave() }
         .alert("Profile sync issue", isPresented: Binding(
             get: { model.errorMessage != nil },

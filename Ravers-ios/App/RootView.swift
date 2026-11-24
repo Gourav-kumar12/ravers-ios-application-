@@ -40,6 +40,7 @@ private struct AuthenticatedAppView: View {
     @State private var payments: PaymentMethodStore
     @State private var tokens: GlobalTokenStore
     @State private var profile = ProfileViewModel()
+    @State private var organizer = OrganizerStore()
     @State private var ageGate: AgeGateStore
     @Environment(AuthViewModel.self) private var auth
 
@@ -69,6 +70,8 @@ private struct AuthenticatedAppView: View {
             .environment(profile)
             .environment(payments)
             .environment(tokens)
+            .environment(organizer)
+            .task { await organizer.refreshRole() }
             .task { await profile.load() }
             .task { await vault.load() }
             .task { await matches.load() }
