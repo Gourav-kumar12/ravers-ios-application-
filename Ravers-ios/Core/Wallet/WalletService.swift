@@ -6,11 +6,15 @@ import Supabase
 struct WalletFlags: Decodable {
     var walletEnabled = false
     var isAdmin = false
-    enum CodingKeys: String, CodingKey { case walletEnabled = "wallet_enabled", isAdmin = "is_admin" }
+    /// How many parties this user works at as bar staff (their till is under Profile).
+    var staffCount = 0
+    enum CodingKeys: String, CodingKey { case walletEnabled = "wallet_enabled", isAdmin = "is_admin", staff }
+    private struct Staff: Decodable {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         walletEnabled = try c.decodeIfPresent(Bool.self, forKey: .walletEnabled) ?? false
         isAdmin = try c.decodeIfPresent(Bool.self, forKey: .isAdmin) ?? false
+        staffCount = (try? c.decodeIfPresent([Staff].self, forKey: .staff))??.count ?? 0
     }
     init() {}
 }

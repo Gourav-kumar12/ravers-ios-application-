@@ -85,6 +85,21 @@ struct ProfileView: View {
                                 .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 18))
                             }.foregroundStyle(Color.rvText)
                         }
+                        if wallet.isEnabled && wallet.flags.staffCount > 0 {
+                            NavigationLink { TillView() } label: {
+                                HStack(spacing: 14) {
+                                    Image(systemName: "creditcard.and.123").font(.title3).foregroundStyle(Color.rvRed)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Staff till").font(.brand(.headline))
+                                        Text("Take Rave Tokens at your bar").font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").foregroundStyle(Color.rvTextMuted)
+                                }
+                                .padding(18)
+                                .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 18))
+                            }.foregroundStyle(Color.rvText)
+                        }
                         // The old iOS-only token wallet (public.token_*) is retired in favour of Rave Tokens.
                         if false && tokens.canReceive {
                             NavigationLink { GlobalTokenReceiveView() } label: {
