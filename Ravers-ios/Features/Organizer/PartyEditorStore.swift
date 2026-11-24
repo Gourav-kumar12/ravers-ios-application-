@@ -129,6 +129,7 @@ struct PartyPage: Identifiable, Hashable {
     let venue: String
     let city: String
     let status: String
+    var startsAt: Date? = nil
     var statusLabel: String { status == "published" ? "Live" : (status == "cancelled" ? "Cancelled" : "Draft") }
 }
 
@@ -139,9 +140,12 @@ final class PartyEditorStore {
     private(set) var rows: [String: [String: Any]] = [:]
     private(set) var listError: String?
     private(set) var busy = false
+    /// True once the first page list load has finished (loaded or failed).
+    private(set) var loadedOnce = false
 
     /// Every party the caller may read (a super admin's RLS includes drafts).
     func loadPages() async {
+        defer { loadedOnce = true }
         do {
             let data = try await SupabaseManager.shared.makeClient().from("parties").select()
                 .order("starts_at", ascending: false).execute().data
@@ -150,7 +154,8 @@ final class PartyEditorStore {
             pages = list.compactMap { r in
                 guard let id = r["id"] as? String else { return nil }
                 return PartyPage(id: id, name: r["name"] as? String ?? id, venue: r["venue"] as? String ?? "",
-                                 city: r["city"] as? String ?? "", status: r["status"] as? String ?? "draft")
+                                 city: r["city"] as? String ?? "", status: r["status"] as? String ?? "draft",
+                                 startsAt: (r["starts_at"] as? String).flatMap(PartyRow.date))
             }
             listError = nil
         } catch {
