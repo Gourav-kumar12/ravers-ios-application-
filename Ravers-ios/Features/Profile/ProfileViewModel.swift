@@ -8,6 +8,8 @@ final class ProfileViewModel {
     var isLoading = false
     var isSaving = false
     var errorMessage: String?
+    /// Why the last load failed; the profile on screen (if any) stays until a refresh succeeds.
+    var loadError: String?
 
     // MARK: - Privacy and notification settings
     var ghostMode = true
@@ -48,6 +50,9 @@ final class ProfileViewModel {
         ProfileMenuItem(icon: "gearshape", title: "Accounts & Settings", subtitle: "Payments, permissions & more", badge: nil)
     ]
 
+    /// Toggles unlock once the server copy of the settings has loaded.
+    var settingsReady: Bool { hasLoaded && profile != nil }
+
     var settings: ProfilePreferences {
         ProfilePreferences(
             ghostMode: ghostMode,
@@ -62,20 +67,18 @@ final class ProfileViewModel {
     func load(forceRefresh: Bool = false) async {
         guard (forceRefresh || !hasLoaded), !isLoading else { return }
         isLoading = true
-        errorMessage = nil
-        if forceRefresh { profile = nil }
         defer { isLoading = false }
+        // Silent refresh: the current profile stays on screen until the new one arrives.
         do {
             let (loadedProfile, loadedSettings) = try await service.fetchMyProfile()
             profile = loadedProfile
             apply(loadedSettings)
             hasLoaded = true
+            loadError = nil
         } catch ProfileServiceError.notAuthenticated {
-            // The root view also calls load before login; surface the missing
-            // session once the profile screen is actually presented.
-            errorMessage = "Your session has ended. Sign in with your email again to sync your profile."
+            loadError = "Your session has ended. Sign in with your email again to sync your profile."
         } catch {
-            errorMessage = Self.message(for: error)
+            loadError = Self.message(for: error)
         }
     }
 

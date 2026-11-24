@@ -1,186 +1,197 @@
 import SwiftUI
 
-/// A dedicated host form reached from the Profile tab. Saving publishes the
-/// party at the top of the Party feed through the shared profile model.
+private let hostMaxDetails = 1000
+
+/// Tomorrow at 22:00: a sensible, publishable default.
+private func defaultRaveDate() -> Date {
+    let cal = Calendar.current
+    let tomorrow = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: .now)) ?? .now
+    return cal.date(bySettingHour: 22, minute: 0, second: 0, of: tomorrow) ?? tomorrow
+}
+
+/// Why PUBLISH is disabled, in the order the form reads. Empty when the draft can be published.
+private func publishProblems(name: String, venue: String, date: Date, details: String) -> [String] {
+    var out: [String] = []
+    let n = name.trimmingCharacters(in: .whitespacesAndNewlines).count
+    let v = venue.trimmingCharacters(in: .whitespacesAndNewlines).count
+    if n < 2 { out.append("Add a rave name (at least 2 characters).") }
+    if n > 80 { out.append("Shorten the rave name to 80 characters or fewer.") }
+    if v < 2 { out.append("Add the venue (at least 2 characters).") }
+    if v > 120 { out.append("Shorten the venue to 120 characters or fewer.") }
+    if date <= .now { out.append("Pick a date and time in the future.") }
+    if details.trimmingCharacters(in: .whitespacesAndNewlines).count > hostMaxDetails { out.append("Keep the details to 1,000 characters or fewer.") }
+    return out
+}
+
+/// Host a rave (Android HostRaveView.kt). Publishing puts the party in the Party feed.
 struct HostRaveView: View {
     let model: ProfileViewModel
 
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var venue = ""
-    @State private var date = Date()
-    @State private var details = ""
-    @State private var saveError: String?
-
     var body: some View {
-        ZStack {
-            Color.rvBackground.ignoresSafeArea()
-
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 22) {
-                    header
-                    introCard
-                    form
-                    publishButton
+        Group {
+            if let profile = model.profile {
+                HostRaveForm(profile: profile, model: model)
+            } else if let error = model.loadError, !model.isLoading {
+                ProfileSubpage("Host a rave") {
+                    RvErrorState(message: error, title: "Profile didn't load", onRetry: { Task { await model.load(forceRefresh: true) } })
                 }
-                .padding(.horizontal, 18)
-                .padding(.top, 10)
-                .padding(.bottom, 32)
-            }
-            .frame(maxWidth: 440)
-        }
-        .toolbar(.hidden, for: .navigationBar)
-        .task {
-            await model.load()
-            populateFromProfile()
-        }
-        .alert("Couldn't publish rave", isPresented: Binding(
-            get: { saveError != nil },
-            set: { if !$0 { saveError = nil } }
-        )) {
-            Button("OK", role: .cancel) { saveError = nil }
-        } message: {
-            Text(saveError ?? "")
-        }
-    }
-
-    private var header: some View {
-        HStack {
-            Button { dismiss() } label: {
-                Image(systemName: "chevron.left")
-                    .font(.brand(size: 16, weight: .bold))
-                    .foregroundStyle(Color.rvText)
-                    .frame(width: 40, height: 40)
-                    .background(Color.rvSurface, in: Circle())
-                    .overlay(Circle().stroke(Color.rvBorder, lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-
-            Spacer()
-
-            Text("HOST A RAVE")
-                .font(.brand(size: 16, weight: .heavy))
-                .tracking(0.8)
-                .foregroundStyle(Color.rvText)
-
-            Spacer()
-            Color.clear.frame(width: 40, height: 40)
-        }
-    }
-
-    private var introCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: "sparkles")
-                .font(.brand(size: 25, weight: .semibold))
-                .foregroundStyle(Color.rvRed)
-            Text("Bring your crowd together.")
-                .font(.brand(size: 22, weight: .heavy))
-                .foregroundStyle(Color.rvText)
-            Text("Publish your party details for ravers to discover in the Party tab.")
-                .font(.brand(size: 13, weight: .medium))
-                .foregroundStyle(Color.rvTextMuted)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.rvBorder, lineWidth: 1))
-    }
-
-    private var form: some View {
-        VStack(spacing: 16) {
-            input("RAVE NAME", text: $name, placeholder: "e.g. Midnight Frequency")
-            input("VENUE", text: $venue, placeholder: "Venue and neighbourhood")
-
-            VStack(alignment: .leading, spacing: 7) {
-                label("DATE AND TIME")
-                DatePicker("", selection: $date, in: Date()..., displayedComponents: [.date, .hourAndMinute])
-                    .labelsHidden()
-                    .datePickerStyle(.compact)
-                    .tint(Color.rvRed)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(14)
-                    .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.rvBorder, lineWidth: 1))
-            }
-
-            VStack(alignment: .leading, spacing: 7) {
-                label("ABOUT THE RAVE")
-                TextField("Tell ravers what to expect", text: $details, axis: .vertical)
-                    .font(.brand(size: 15, weight: .medium))
-                    .foregroundStyle(Color.rvText)
-                    .lineLimit(3...6)
-                    .padding(14)
-                    .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.rvBorder, lineWidth: 1))
+            } else {
+                ProfileSubpage("Host a rave") {
+                    RvSkeleton(radius: RvRadius.m).frame(height: 120)
+                    ForEach(0..<3, id: \.self) { _ in RvSkeleton().frame(height: 52) }
+                }
             }
         }
-    }
-
-    private var publishButton: some View {
-        Button { Task { await save() } } label: {
-            Text(model.isSaving ? "SAVING…" : "PUBLISH RAVE")
-                .font(.brand(size: 14, weight: .bold))
-                .tracking(0.8)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .frame(height: 54)
-                .background(isValid ? Color.rvRed : Color.rvRed.opacity(0.4), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .disabled(!isValid || model.isSaving)
-    }
-
-    private var isValid: Bool {
-        name.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 &&
-        venue.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2 &&
-        details.count <= 1000 && date > .now
-    }
-
-    private func label(_ value: String) -> some View {
-        Text(value)
-            .font(.brand(size: 11, weight: .bold))
-            .foregroundStyle(Color.rvTextMuted)
-    }
-
-    private func input(_ title: String, text: Binding<String>, placeholder: String) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            label(title)
-            TextField(placeholder, text: text)
-                .font(.brand(size: 15, weight: .medium))
-                .foregroundStyle(Color.rvText)
-                .padding(.horizontal, 14)
-                .frame(height: 50)
-                .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.rvBorder, lineWidth: 1))
-        }
-    }
-
-    private func populateFromProfile() {
-        guard let profile = model.profile else { return }
-        name = profile.hostedRaveName
-        venue = profile.hostedRaveVenue
-        date = profile.hostedRaveDate
-        details = profile.hostedRaveDetails
-    }
-
-    private func save() async {
-        guard var profile = model.profile else { return }
-        profile.isHostingRave = true
-        profile.hostedRaveName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        profile.hostedRaveVenue = venue.trimmingCharacters(in: .whitespacesAndNewlines)
-        profile.hostedRaveDate = date
-        profile.hostedRaveDetails = details.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard await model.saveHostedRave(profile) else {
-            saveError = model.errorMessage ?? "Please check your connection and try again."
-            model.errorMessage = nil
-            return
-        }
-        dismiss()
+        .task { if model.profile == nil { await model.load() } }
     }
 }
 
-#Preview {
-    NavigationStack {
-        HostRaveView(model: ProfileViewModel())
+private struct HostRaveForm: View {
+    let profile: UserProfile
+    let model: ProfileViewModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var venue: String
+    @State private var date: Date
+    @State private var details: String
+    @State private var publishing = false
+    @State private var unpublishing = false
+    @State private var confirmUnpublish = false
+    @State private var saveError: String?
+    @State private var picking: DatePickerComponents?
+
+    init(profile: UserProfile, model: ProfileViewModel) {
+        self.profile = profile
+        self.model = model
+        _name = State(initialValue: profile.hostedRaveName)
+        _venue = State(initialValue: profile.hostedRaveVenue)
+        _date = State(initialValue: !profile.hostedRaveName.isEmpty && profile.hostedRaveDate > .now ? profile.hostedRaveDate : defaultRaveDate())
+        _details = State(initialValue: profile.hostedRaveDetails)
     }
+
+    private var isLive: Bool { profile.isHostingRave }
+    private var busy: Bool { publishing || unpublishing || model.isSaving }
+    private var problems: [String] { publishProblems(name: name, venue: venue, date: date, details: details) }
+    private var detailsCount: Int { details.trimmingCharacters(in: .whitespacesAndNewlines).count }
+
+    var body: some View {
+        ProfileSubpage("Host a rave") {
+            ProfileIntroCard(
+                status: isLive ? "LIVE IN PARTY" : nil, eyebrow: "NEW RAVE",
+                title: isLive ? "YOUR RAVE IS LIVE" : "BRING YOUR CROWD TOGETHER",
+                message: isLive ? "Update the details and publish again, or unpublish to take it down."
+                    : "Publish your party for ravers to discover in the Party tab."
+            )
+            ProfileField(label: "RAVE NAME", text: $name, placeholder: "e.g. Midnight Frequency", capitalization: .words, enabled: !busy)
+            ProfileField(label: "VENUE", text: $venue, placeholder: "Venue and neighbourhood", symbol: "mappin",
+                         capitalization: .words, enabled: !busy)
+            VStack(alignment: .leading, spacing: RvSpace.s) {
+                Eyebrow("DATE AND TIME", color: Rv.textMuted)
+                HStack(spacing: RvSpace.s) {
+                    pickerChip("calendar", Fmt.dateBadge(date).components(separatedBy: " · ").first ?? "",
+                               label: "Change date, \(date.formatted(date: .long, time: .omitted))") { picking = .date }
+                    pickerChip("clock", profileDatePattern(date, "HH:mm"),
+                               label: "Change time, \(date.formatted(date: .omitted, time: .shortened))") { picking = .hourAndMinute }
+                }
+            }
+            ProfileField(label: "ABOUT THE RAVE", text: $details, placeholder: "Tell ravers what to expect",
+                         capitalization: .sentences, multiline: true, enabled: !busy,
+                         hint: "\(detailsCount) / 1,000",
+                         error: detailsCount > hostMaxDetails ? "\(detailsCount) / 1,000. Trim it down to publish." : nil)
+            VStack(spacing: RvSpace.m) {
+                RvButton(isLive ? "PUBLISH CHANGES" : "PUBLISH RAVE", enabled: problems.isEmpty && !busy, loading: publishing,
+                         symbol: "megaphone") { publish() }
+                ProfileProblemList(title: "TO PUBLISH", problems: problems)
+                if isLive {
+                    RvButton("UNPUBLISH", variant: .destructive, enabled: !busy, loading: unpublishing, height: 52) { confirmUnpublish = true }
+                        .padding(.top, RvSpace.s)
+                }
+            }
+        }
+        .sheet(item: Binding(get: { picking.map(PickerMode.init) }, set: { picking = $0?.components })) { mode in
+            VStack(spacing: RvSpace.l) {
+                Eyebrow(mode.components == .date ? "DATE" : "START TIME", color: Rv.textMuted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if mode.components == .date {
+                    DatePicker("Date", selection: $date, in: Date()..., displayedComponents: .date)
+                        .labelsHidden().datePickerStyle(.graphical).tint(Rv.red)
+                } else {
+                    DatePicker("Start time", selection: $date, displayedComponents: .hourAndMinute)
+                        .labelsHidden().datePickerStyle(.wheel)
+                }
+                RvButton("DONE", height: 48) { picking = nil }
+            }
+            .padding(RvSpace.xl)
+            .presentationDetents([mode.components == .date ? .large : .medium])
+            .presentationBackground(Rv.surface)
+        }
+        .alert("Unpublish rave?", isPresented: $confirmUnpublish) {
+            Button("Cancel", role: .cancel) {}
+            Button("Unpublish", role: .destructive) { unpublish() }
+        } message: {
+            Text("\"\(profile.hostedRaveName)\" will disappear from the Party tab straight away. Your details stay here so you can publish again later.")
+        }
+        .profileAlert("Couldn't update your rave", message: $saveError)
+    }
+
+    private func pickerChip(_ symbol: String, _ text: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: RvSpace.s) {
+                Image(systemName: symbol).font(.system(size: 16)).foregroundStyle(Rv.red)
+                Text(text).rvStyle(RvType.price).foregroundStyle(Rv.text).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, RvSpace.l)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(RoundedRectangle(cornerRadius: RvRadius.s).fill(Rv.surface0))
+            .overlay(RoundedRectangle(cornerRadius: RvRadius.s).stroke(Rv.border))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RvPressStyle(scale: 0.98))
+        .disabled(busy)
+        .accessibilityLabel(label)
+    }
+
+    private func publish() {
+        guard problems.isEmpty, !busy else { return }
+        publishing = true
+        var updated = profile
+        updated.isHostingRave = true
+        updated.hostedRaveName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.hostedRaveVenue = venue.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.hostedRaveDate = date
+        updated.hostedRaveDetails = details.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task {
+            defer { publishing = false }
+            if await model.saveHostedRave(updated) {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                dismiss()
+            } else {
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
+                saveError = model.errorMessage ?? "Please check your connection and try again."
+                model.errorMessage = nil
+            }
+        }
+    }
+
+    private func unpublish() {
+        guard !busy else { return }
+        unpublishing = true
+        var updated = profile   // the server copy, so only the flag changes
+        updated.isHostingRave = false
+        Task {
+            defer { unpublishing = false }
+            if await model.saveHostedRave(updated) {
+                dismiss()
+            } else {
+                saveError = model.errorMessage ?? "Please check your connection and try again."
+                model.errorMessage = nil
+            }
+        }
+    }
+}
+
+private struct PickerMode: Identifiable {
+    let components: DatePickerComponents
+    var id: UInt { components.rawValue }
 }
