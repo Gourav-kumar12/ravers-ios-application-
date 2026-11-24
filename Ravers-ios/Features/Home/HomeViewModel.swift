@@ -29,27 +29,26 @@ final class HomeViewModel {
         CategoryOption(id: "ACCESSORIES", title: "ACCESSORIES", icon: "eyeglasses")
     ]
 
-    var filteredCatalog: [Product] {
-        if selectedCategory == "ALL" {
-            return catalog
-        }
-        return catalog.filter { $0.category == selectedCategory }
+    var filteredCatalog: [Product] { filtered(selectedCategory) }
+
+    /// The catalog narrowed to a category ("ALL" keeps everything).
+    func filtered(_ category: String) -> [Product] {
+        category == "ALL" ? catalog : catalog.filter { $0.category == category }
     }
 
     func load() async {
         if heroProduct != nil && !newDrops.isEmpty && !catalog.isEmpty { return }
 
+        // The flagship drop, as on Android: SIN-1 (photo and loop clip ship in Features/Home/Media).
         let hero = Product(
-            id: "ravers-tee",
-            name: "RAVERS TEE",
-            category: "T-SHIRTS",
-            price: 2499,
-            compareAtPrice: 2999,
+            id: "sin-1",
+            name: "SIN-1",
+            category: "ACCESSORIES",
+            price: 4999,
+            compareAtPrice: nil,
             isPartnerKey: false,
-            imageName: "t-shirt",
-            description: "Heavyweight cotton, machined seams, gone by sunrise. The flagship drop.",
-            sizes: ["S", "M", "L", "XL"],
-            specs: ["240 GSM combed cotton", "Machined flatlock seams", "Screen-printed wordmark", "Pre-shrunk boxy fit"]
+            imageName: "sin1",
+            description: "Closes into a slim metal tube. Opens into the full piece."
         )
 
         let drops = [

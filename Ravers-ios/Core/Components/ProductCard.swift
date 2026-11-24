@@ -2,44 +2,41 @@
 //  ProductCard.swift
 //  Raverse-ios
 //
-//  A single product tile for the catalog grid / carousels.
-//  TODO: swap the placeholder rectangle for AsyncImage / Image(product.imageName).
+//  Product tile (Android core/components ProductCard): a 4:5 photo on a lifted surface with a
+//  Partner Key tag and an optional heart, then the name and the price.
 //
 
 import SwiftUI
 
 struct ProductCard: View {
-    
     let product: Product
+    var isWishlisted: Bool? = nil
+    var onToggleWishlist: (() -> Void)? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: RvSpace.s) {
             ZStack(alignment: .topLeading) {
-                
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(Color.rvSurface)
-                    .aspectRatio(1, contentMode: .fit)
-                if product.isPartnerKey {
-                    PartnerKeyTag().padding(10)
-                    
+                DlPhoto(name: product.imageName, label: product.name)
+                LinearGradient(stops: [.init(color: .clear, location: 0.7), .init(color: .black.opacity(0.35), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                if product.isPartnerKey { StorePartnerTag().padding(RvSpace.s) }
+            }
+            .aspectRatio(0.8, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .background(Rv.surface)
+            .clipShape(RoundedRectangle(cornerRadius: RvRadius.m))
+            .overlay(RoundedRectangle(cornerRadius: RvRadius.m).stroke(Rv.hairline))
+            .overlay(alignment: .topTrailing) {
+                if let isWishlisted, let onToggleWishlist {
+                    CircleIconButton(isWishlisted ? "heart.fill" : "heart",
+                                     label: isWishlisted ? "Remove \(product.name) from wishlist" : "Save \(product.name)",
+                                     size: 34, iconSize: 16, tint: isWishlisted ? Rv.red : Rv.text,
+                                     background: .black.opacity(0.45), action: onToggleWishlist)
                 }
             }
 
-            Text(product.name)
-                .font(.brand(size: 15, weight: .bold))
-                .foregroundStyle(Color.rvText)
-
-            HStack(spacing: 8) {
-                Text("₹\(product.price)")
-                    .font(.brand(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.rvText)
-                if let was = product.compareAtPrice {
-                    Text("₹\(was)")
-                        .font(.brand(size: 13))
-                        .strikethrough()
-                        .foregroundStyle(Color.rvTextMuted)
-                }
-            }
+            Text(product.name).rvStyle(RvType.titleS).foregroundStyle(Rv.text).lineLimit(1)
+            PriceText(amount: product.price, compareAt: product.compareAtPrice)
         }
     }
 }
