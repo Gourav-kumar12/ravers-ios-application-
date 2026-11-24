@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The "AV" mark from the RAVERSIN wordmark (Android res/drawable/ic_brand_mark.xml): two signal-red triangles on a 108pt canvas. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
+  <path fill="#F2051F" d="M27.55,67 L42.5,41 L57.45,67 Z"/>
+  <path fill="#F2051F" d="M50.3,41 L80.45,41 L65.5,67 Z"/>
+</svg>
