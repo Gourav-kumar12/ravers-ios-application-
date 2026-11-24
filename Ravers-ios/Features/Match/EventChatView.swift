@@ -1,61 +1,75 @@
 import SwiftUI
 
+/// Event group chat for ticket holders (Android SocialViews.kt EventChatView).
 struct EventChatView: View {
     let event: Event
+    @Environment(\.dismiss) private var dismiss
     @State private var store: EventChatStore
     @State private var draft = ""
     @State private var requestID = UUID()
+    @State private var loaded = false
 
     init(event: Event) {
         self.event = event
         _store = State(initialValue: EventChatStore(eventID: event.id))
     }
+
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 6) {
-                Text(event.name).font(.brand(.headline))
-                if let room = store.room {
-                    Label("\(room.memberCount) ticket holders", systemImage: "ticket.fill")
-                        .font(.brand(.caption)).foregroundStyle(Color.rvRed)
-                } else { Text("Only ticket holders for this event can join.").font(.brand(.caption)).foregroundStyle(Color.rvTextMuted) }
-            }.padding(14)
-            if let error = store.errorMessage {
-                Text(error).font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted).padding(.horizontal)
-                Button("Retry group access") { Task { await store.load() } }.padding(8)
-            }
-            if store.isLoading && store.room == nil { ProgressView().tint(.rvRed).padding() }
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 12) {
-                        if store.room != nil && store.messages.isEmpty {
-                            ContentUnavailableView("Start the conversation", systemImage: "bubble.left.and.bubble.right",
-                                description: Text("Meet the people heading to \(event.name)."))
-                        }
-                        ForEach(store.messages) { message in
-                            SocialMessageBubble(text: message.text, isMine: message.isMine,
-                                                sender: message.senderName, sentAt: message.sentAt).id(message.id)
-                        }
-                    }.padding(16)
+        ZStack(alignment: .top) {
+            Rv.background.ignoresSafeArea()
+            VStack(spacing: 0) {
+                RvTopBar(event.name, onBack: { dismiss() })
+                HStack(spacing: RvSpace.s) {
+                    Image(systemName: "ticket.fill").font(.system(size: 13)).foregroundStyle(Rv.red)
+                    Text(store.room.map { "EVENT GROUP · \($0.memberCount) TICKET HOLDERS" } ?? "EVENT GROUP · TICKET HOLDERS ONLY")
+                        .rvStyle(RvType.monoS).foregroundStyle(store.room != nil ? Rv.redText : Rv.textDim)
+                    Spacer(minLength: 0)
                 }
-                .refreshable { await store.load() }
-                .onChange(of: store.messages.last?.id, initial: true) { _, id in
-                    if let id { proxy.scrollTo(id, anchor: .bottom) }
+                .padding(.horizontal, RvSpace.gutter).padding(.bottom, RvSpace.s)
+                .accessibilityElement(children: .combine)
+
+                if store.room != nil, let error = store.errorMessage {
+                    RvBanner(message: error, symbol: "wifi.slash", actionTitle: "Retry") { Task { await store.load() } }
+                        .padding(.horizontal, RvSpace.gutter).padding(.bottom, RvSpace.s)
                 }
+                content.frame(maxHeight: .infinity)
             }
-            SocialChatComposer(draft: $draft, enabled: store.room != nil, isSending: store.isSending) {
-                Task {
-                    if await store.send(draft, id: requestID) { draft = ""; requestID = UUID() }
-                }
-            }
+            .frame(maxWidth: 480)
         }
-        .frame(maxWidth: 480).frame(maxWidth: .infinity).background(Color.rvBackground)
-        .navigationTitle("Event group").navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
         .onChange(of: draft) { _, _ in if !store.isSending { requestID = UUID() } }
         .task {
             while !Task.isCancelled {
                 await store.load()
+                loaded = true
                 do { try await Task.sleep(for: .seconds(4)) } catch { break }
+            }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        if store.room == nil && !loaded {
+            RvLoader().frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if store.room == nil {
+            RvEmptyState(symbol: "ticket", title: "Ticket holders only",
+                         message: store.errorMessage ?? "Only ticket holders for this event can join.",
+                         actionTitle: "Retry group access", onAction: { Task { await store.load() } })
+                .frame(maxHeight: .infinity)
+        } else {
+            SocialChatThread(items: store.messages) { m in
+                SocialMessageBubble(text: m.text, isMine: m.isMine, sender: m.senderName, sentAt: m.sentAt)
+            } empty: {
+                RvEmptyState(symbol: "bubble.left.and.bubble.right", title: "Start the conversation",
+                             message: "Meet the people heading to \(event.name).")
+            }
+            .refreshable { await store.load() }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                SocialChatComposer(draft: $draft, enabled: true, isSending: store.isSending) {
+                    Task {
+                        if await store.send(draft, id: requestID) { draft = ""; requestID = UUID() }
+                    }
+                }
             }
         }
     }

@@ -101,100 +101,104 @@ final class AgeGateStore {
     }
 }
 
+/// The 18+ gate (Android AgeGate.kt AgeGateView): wordmark and a step header over the Signal background.
 struct AgeGateView: View {
+    let store: AgeGateStore
+    let onSignOut: () -> Void
+
+    var body: some View {
+        ZStack {
+            SignalBloomBackground(intensity: 0.8)
+            ScrollView {
+                VStack(alignment: .leading, spacing: RvSpace.xl) {
+                    AuthWordmark().padding(.bottom, RvSpace.xl)
+                    content
+                }
+                .frame(maxWidth: 440)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, RvSpace.xl)
+                .padding(.vertical, RvSpace.xxl)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .scrollIndicators(.hidden)
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    @ViewBuilder private var content: some View {
+        switch store.state {
+        case .checking, .adult:
+            RvLoader().frame(maxWidth: .infinity, minHeight: 200)
+        case .error:
+            AuthStepHeader(eyebrow: "CONNECTION", title: "SIGNAL\nLOST",
+                           subtitle: "We couldn't check your account. Connect to the internet and try again.")
+            RvButton("TRY AGAIN", symbol: "arrow.clockwise") { Task { await store.refresh() } }
+            RvButton("Sign out", variant: .ghost, height: 48, action: onSignOut)
+        case .underage:
+            AuthStepHeader(eyebrow: "18+ ONLY", title: "SEE YOU\nSOON",
+                           subtitle: "RAVERS.IN is only for adults aged 18 and over. Your account can't be used until then.")
+            RvButton("Sign out", variant: .secondary, height: 48, action: onSignOut)
+        case .needed:
+            AgeBirthDateForm(store: store, onSignOut: onSignOut)
+        }
+    }
+}
+
+private struct AgeBirthDateForm: View {
     let store: AgeGateStore
     let onSignOut: () -> Void
 
     @State private var day = ""
     @State private var month = ""
     @State private var year = ""
+    @FocusState private var field: Int?
+
+    private var complete: Bool { !day.isEmpty && !month.isEmpty && year.count == 4 }
 
     var body: some View {
-        ZStack {
-            LinearGradient(colors: [.black, Color(red: 0.25, green: 0.02, blue: 0.04), .black],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-                .ignoresSafeArea()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    Image("subscription-logo")
-                        .resizable().scaledToFill()
-                        .frame(width: 180, height: 48).clipped()
-                        .accessibilityLabel("RAVERS.IN")
-                        .padding(.bottom, 24)
-                    content
+        AuthStepHeader(eyebrow: "18+ ONLY", title: "WHEN WERE\nYOU BORN?",
+                       subtitle: "RAVERS.IN is for adults aged 18 and over. Your date of birth is saved once, can't be changed, and only your age is shown to matches.")
+        VStack(alignment: .leading, spacing: RvSpace.s) {
+            Eyebrow("DATE OF BIRTH", color: Rv.textMuted)
+            // Android weights 1 : 1 : 1.6.
+            GeometryReader { geo in
+                let unit = max(0, geo.size.width - RvSpace.s * 2) / 3.6
+                HStack(spacing: RvSpace.s) {
+                    dateBox("DD", text: $day, length: 2, label: "Day", tag: 0).frame(width: unit)
+                    dateBox("MM", text: $month, length: 2, label: "Month", tag: 1).frame(width: unit)
+                    dateBox("YYYY", text: $year, length: 4, label: "Year", tag: 2).frame(width: unit * 1.6)
                 }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 48)
-                .frame(maxWidth: 480, alignment: .leading)
-                .frame(maxWidth: .infinity)
             }
-            .scrollDismissesKeyboard(.interactively)
+            .frame(height: 56)
+            AuthErrorText(message: store.errorMessage)
         }
-    }
-
-    @ViewBuilder private var content: some View {
-        switch store.state {
-        case .checking, .adult:
-            ProgressView().tint(.rvRed).frame(maxWidth: .infinity, minHeight: 200)
-        case .error:
-            header("CONNECTION", "SIGNAL\nLOST", "We couldn't check your account. Connect to the internet and try again.")
-            PrimaryButton(title: "TRY AGAIN") { Task { await store.refresh() } }
-            signOutButton
-        case .underage:
-            header("18+ ONLY", "SEE YOU\nSOON", "RAVERS.IN is only for adults aged 18 and over. Your account can't be used until then.")
-            signOutButton
-        case .needed:
-            header("18+ ONLY", "WHEN WERE\nYOU BORN?",
-                   "RAVERS.IN is for adults aged 18 and over. Your date of birth is saved once, can't be changed, and only your age is shown to matches.")
-            Text("DATE OF BIRTH").font(.rvMono(12)).foregroundStyle(Color.rvTextMuted)
-            HStack(spacing: 10) {
-                dateBox("DD", text: $day, length: 2, label: "Day")
-                dateBox("MM", text: $month, length: 2, label: "Month")
-                dateBox("YYYY", text: $year, length: 4, label: "Year").frame(maxWidth: .infinity)
-            }
-            if let message = store.errorMessage {
-                Text(message).font(.rvBody(14)).foregroundStyle(Color.rvRed)
-                    .accessibilityAddTraits(.updatesFrequently)
-            }
-            PrimaryButton(title: store.isSubmitting ? "SAVING…" : "CONTINUE") {
-                Task { await store.submit(day: day, month: month, year: year) }
-            }
-            .disabled(store.isSubmitting || day.isEmpty || month.isEmpty || year.count != 4)
-            .opacity(day.isEmpty || month.isEmpty || year.count != 4 ? 0.5 : 1)
-            signOutButton
+        RvButton("CONTINUE", enabled: complete, loading: store.isSubmitting) {
+            Task { await store.submit(day: day, month: month, year: year) }
         }
+        Text("Signed in with the wrong account?")
+            .rvStyle(RvType.bodyS).foregroundStyle(Rv.textDim)
+            .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+        RvButton("Sign out", variant: .ghost, enabled: !store.isSubmitting, height: 48, action: onSignOut)
     }
 
-    private func header(_ eyebrow: String, _ title: String, _ subtitle: String) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(eyebrow).font(.rvMono(12)).foregroundStyle(Color.rvRed)
-            Text(title).font(.brand(size: 46, weight: .black)).foregroundStyle(.white)
-                .accessibilityAddTraits(.isHeader)
-            Text(subtitle).font(.rvBody(18)).foregroundStyle(.white.opacity(0.8))
-        }
-    }
-
-    private var signOutButton: some View {
-        Button("Sign out", action: onSignOut)
-            .font(.brand(size: 16, weight: .semibold))
-            .foregroundStyle(Color.rvTextMuted)
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .disabled(store.isSubmitting)
-    }
-
-    private func dateBox(_ placeholder: String, text: Binding<String>, length: Int, label: String) -> some View {
-        TextField(placeholder, text: text)
+    private func dateBox(_ placeholder: String, text: Binding<String>, length: Int, label: String, tag: Int) -> some View {
+        TextField("", text: text, prompt: Text(placeholder).font(RvType.titleM.font).foregroundStyle(Rv.textDim))
             .keyboardType(.numberPad)
             .multilineTextAlignment(.center)
-            .font(.brand(size: 20, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(minWidth: 64, minHeight: 56)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.rvBorder))
+            .font(RvType.titleM.font)
+            .foregroundStyle(Rv.text)
+            .tint(Rv.red)
+            .focused($field, equals: tag)
+            .padding(.horizontal, RvSpace.m)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(RoundedRectangle(cornerRadius: RvRadius.m).fill(Rv.surface))
+            .overlay(RoundedRectangle(cornerRadius: RvRadius.m).stroke(Rv.borderStrong, lineWidth: 1))
             .accessibilityLabel(label)
             .onChange(of: text.wrappedValue) { _, v in
                 let digits = String(v.filter(\.isNumber).prefix(length))
                 if digits != v { text.wrappedValue = digits }
+                // Android moves on with ImeAction.Next; here a full box hands focus to the next one.
+                if digits.count == length, tag < 2 { field = tag + 1 }
             }
     }
 }

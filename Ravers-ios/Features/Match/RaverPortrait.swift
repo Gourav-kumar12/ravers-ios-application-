@@ -25,20 +25,3 @@ struct RaverPortrait: View {
         }
     }
 }
-
-struct ChatUnlockLabel: View {
-    let date: Date
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            if date > context.date {
-                HStack(spacing: 4) {
-                    Image(systemName: "lock.fill")
-                    Text("Chat opens in")
-                    Text(date, style: .timer).monospacedDigit()
-                }
-            } else {
-                Label("Chat is open", systemImage: "bubble.left.and.bubble.right")
-            }
-        }
-    }
-}
