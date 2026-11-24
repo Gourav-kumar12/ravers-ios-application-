@@ -52,6 +52,18 @@ struct SocialMessageBubble: View {
     let isMine: Bool
     var sender: String? = nil
     let sentAt: Date
+    /// Ours and not confirmed yet: "Sending…", or failed with retry / delete.
+    var state: SendState? = nil
+    var onRetry: (() -> Void)? = nil
+    var onDiscard: (() -> Void)? = nil
+
+    private var footer: String {
+        switch state {
+        case .sending: "Sending…"
+        case .failed: "FAILED — TAP TO RETRY"
+        case nil: SocialTime.time(sentAt)
+        }
+    }
 
     var body: some View {
         let r = RvRadius.m, tail = RvRadius.xs
@@ -66,16 +78,31 @@ struct SocialMessageBubble: View {
                 Text(text).rvStyle(RvType.body).foregroundStyle(isMine ? Rv.onRed : Rv.text)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(SocialTime.time(sentAt)).rvStyle(RvType.monoS)
-                    .foregroundStyle(isMine ? Rv.onRed.opacity(0.78) : Rv.textDim)
+                HStack(spacing: 4) {
+                    if state == .failed { Image(systemName: "exclamationmark.circle.fill").font(.system(size: 11, weight: .bold)) }
+                    Text(footer).rvStyle(RvType.monoS)
+                }
+                .foregroundStyle(state == .failed ? Rv.text : (isMine ? Rv.onRed.opacity(0.78) : Rv.textDim))
             }
             .padding(.horizontal, RvSpace.m).padding(.vertical, RvSpace.s + RvSpace.xxs)
-            .background(shape.fill(isMine ? Rv.red : Rv.surface2))
+            .background(shape.fill(state == .failed ? Rv.redDeep : (isMine ? Rv.red : Rv.surface2)))
+            .overlay(shape.stroke(state == .failed ? Rv.redText : .clear, lineWidth: 1))
+            .opacity(state == .sending ? 0.65 : 1)
             .frame(maxWidth: 340, alignment: isMine ? .trailing : .leading)
+            .contentShape(shape)
+            .onTapGesture { if state == .failed { onRetry?() } }
+            .contextMenu {
+                if state == .failed {
+                    Button("Retry", systemImage: "arrow.clockwise") { onRetry?() }
+                    Button("Delete", systemImage: "trash", role: .destructive) { onDiscard?() }
+                }
+            }
             if !isMine { Spacer(minLength: RvSpace.xxxl) }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(isMine ? "You" : (sender ?? "Them")): \(text), \(SocialTime.time(sentAt))")
+        .accessibilityLabel("\(isMine ? "You" : (sender ?? "Them")): \(text), \(footer)")
+        .accessibilityHint(state == .failed ? "Double tap to send again" : "")
+        .accessibilityAction(named: "Retry") { if state == .failed { onRetry?() } }
     }
 }
 

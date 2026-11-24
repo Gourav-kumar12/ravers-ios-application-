@@ -6,17 +6,18 @@
 //  Today / Tomorrow / This weekend tiles and full-width party cards. iOS keeps its Liquid Glass surfaces.
 //
 import SwiftUI
+import UIKit
 
 struct PartyView: View {
     @Environment(ProfileViewModel.self) private var profileModel
     @State private var model = PartyViewModel()
-    @AppStorage("raverse.party.saved") private var savedRaw = ""
+    private var bookmarks: PartyBookmarks { PartyBookmarks.shared }
     @State private var city: String?
     @State private var when: PartyWhen?
     @State private var openDj: Dj?
     @State private var openEvent: Event?
 
-    private var savedIDs: Set<String> { Set(savedRaw.split(separator: ",").map(String.init)) }
+    private var savedIDs: Set<String> { bookmarks.ids }
     private var cities: [String] { Array(Set(model.events.map(\.city))).sorted() }
     /// Parties for the genre and city (DJs follow this, not the date filter).
     private var inCity: [Event] { publishedEvents.filter { city == nil || $0.city == city } }
@@ -139,10 +140,10 @@ struct PartyView: View {
     }
 
     private func toggleSave(_ event: Event) {
-        var ids = savedIDs
-        if ids.contains(event.id) { ids.remove(event.id) } else { ids.insert(event.id) }
-        savedRaw = ids.sorted().joined(separator: ",")
+        UISelectionFeedbackGenerator().selectionChanged()
+        bookmarks.toggle(event.id)
     }
+
 
     /// A rave shared from Edit Profile appears at the top of the Party feed.
     private var publishedEvents: [Event] {

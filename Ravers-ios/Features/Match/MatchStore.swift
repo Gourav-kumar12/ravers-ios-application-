@@ -9,6 +9,8 @@ final class MatchStore {
     private(set) var isLoading = false
     private(set) var isUpdating = false
     private(set) var isSending = false
+    /// Our messages not yet confirmed by the server, per raver (see ChatOutbox).
+    private(set) var outbox: [String: [OutgoingMessage]] = [:]
     private(set) var errorMessage: String?
     var lastMatch: RaverProfile?
     var notice: String?
@@ -202,6 +204,54 @@ final class MatchStore {
         }
     }
     func thread(for raver: RaverProfile) -> [ChatMessage] { messages[raver.id] ?? [] }
+
+    /// The thread with our pending and failed messages merged in.
+    func lines(for raver: RaverProfile) -> [ChatLine] {
+        ChatOutbox.merge(thread(for: raver).map {
+            ChatLine(id: $0.id, text: $0.text, isMine: $0.isMine, sender: nil, sentAt: $0.sentAt)
+        }, outbox[raver.id] ?? [])
+    }
+
+    /// Optimistic send: shows the message at once and delivers it in the background. False only when it
+    /// can't be sent at all (empty, too long, chat locked).
+    func sendQueued(_ text: String, to raver: RaverProfile) -> Bool {
+        guard !raver.isDemo, let clean = ChatOutbox.clean(text), canChat(with: raver), match(for: raver) != nil else { return false }
+        let item = OutgoingMessage(id: UUID().uuidString.lowercased(), text: clean, sentAt: now(), state: .sending)
+        outbox[raver.id, default: []].append(item)
+        Task { await deliver(item, to: raver) }
+        return true
+    }
+
+    /// Re-sends a failed message with the same id (the server ignores a duplicate).
+    func retry(_ id: String, to raver: RaverProfile) {
+        guard let i = outbox[raver.id]?.firstIndex(where: { $0.id == id && $0.state == .failed }) else { return }
+        outbox[raver.id]?[i].state = .sending
+        let item = outbox[raver.id]![i]
+        Task { await deliver(item, to: raver) }
+    }
+
+    /// Drops a failed message that will not be retried.
+    func discard(_ id: String, for raver: RaverProfile) {
+        outbox[raver.id]?.removeAll { $0.id == id }
+    }
+
+    private func deliver(_ item: OutgoingMessage, to raver: RaverProfile) async {
+        guard let pair = match(for: raver), let uuid = UUID(uuidString: item.id) else { return mark(item, raver, .failed) }
+        do {
+            let message = try await service.send(item.text, id: uuid, match: pair)
+            outbox[raver.id]?.removeAll { $0.id == item.id }
+            if match(for: raver)?.id == pair.id, !thread(for: raver).contains(where: { $0.id.lowercased() == message.id.lowercased() }) {
+                messages[raver.id, default: []].append(message)
+            }
+            errorMessage = nil
+        } catch {
+            mark(item, raver, .failed)
+        }
+    }
+
+    private func mark(_ item: OutgoingMessage, _ raver: RaverProfile, _ state: SendState) {
+        if let i = outbox[raver.id]?.firstIndex(where: { $0.id == item.id }) { outbox[raver.id]?[i].state = state }
+    }
     func loadMessages(for raver: RaverProfile) async {
         guard let pair = match(for: raver), !raver.isDemo, !isSending else { return }
         let knownIDs = Set(thread(for: raver).map(\.id))

@@ -21,7 +21,7 @@ struct EventDetailView: View {
     @Environment(VaultStore.self) private var vault
     @Environment(\.showVaultPasses) private var showVaultPasses
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @State private var isSaved = false
+    private var isSaved: Bool { PartyBookmarks.shared.isSaved(event.id) }
     @State private var showBooking = false
     @State private var bookingTierID: String?
     @State private var bookingWasSaved = false
@@ -116,7 +116,7 @@ struct EventDetailView: View {
                              label: isSaved ? "Remove \(event.name) from saved" : "Save \(event.name)",
                              tint: isSaved ? Rv.red : Rv.text, background: .black.opacity(0.45)) {
                 UISelectionFeedbackGenerator().selectionChanged()
-                isSaved.toggle()
+                PartyBookmarks.shared.toggle(event.id)
             }
         }
         .background(alignment: .top) {

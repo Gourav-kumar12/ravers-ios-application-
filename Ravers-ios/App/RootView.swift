@@ -49,6 +49,7 @@ private struct AuthenticatedAppView: View {
     init(userID: UUID) {
         _ageGate = State(initialValue: AgeGateStore(userID: userID))
         _wallet = State(initialValue: WalletStore(userID: userID))
+        PartyBookmarks.shared.use(userID: userID)
         _vault = State(initialValue: VaultStore(userID: userID))
         _matches = State(initialValue: MatchStore(userID: userID))
         _payments = State(initialValue: PaymentMethodStore(userID: userID))

@@ -57,18 +57,17 @@ struct EventChatView: View {
                          actionTitle: "Retry group access", onAction: { Task { await store.load() } })
                 .frame(maxHeight: .infinity)
         } else {
-            SocialChatThread(items: store.messages) { m in
-                SocialMessageBubble(text: m.text, isMine: m.isMine, sender: m.senderName, sentAt: m.sentAt)
+            SocialChatThread(items: store.lines) { m in
+                SocialMessageBubble(text: m.text, isMine: m.isMine, sender: m.sender, sentAt: m.sentAt, state: m.state,
+                                    onRetry: { store.retry(m.id) }, onDiscard: { store.discard(m.id) })
             } empty: {
                 RvEmptyState(symbol: "bubble.left.and.bubble.right", title: "Start the conversation",
                              message: "Meet the people heading to \(event.name).")
             }
             .refreshable { await store.load() }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                SocialChatComposer(draft: $draft, enabled: true, isSending: store.isSending) {
-                    Task {
-                        if await store.send(draft, id: requestID) { draft = ""; requestID = UUID() }
-                    }
+                SocialChatComposer(draft: $draft, enabled: true, isSending: false) {
+                    if store.sendQueued(draft) { draft = "" }
                 }
             }
         }

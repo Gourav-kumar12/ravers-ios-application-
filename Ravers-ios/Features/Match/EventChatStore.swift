@@ -8,6 +8,44 @@ final class EventChatStore {
     private(set) var isLoading = false
     private(set) var isSending = false
     private(set) var errorMessage: String?
+    /// Our messages not yet confirmed by the server (see ChatOutbox).
+    private(set) var outbox: [OutgoingMessage] = []
+
+    /// The group thread with our pending and failed messages merged in.
+    var lines: [ChatLine] {
+        ChatOutbox.merge(messages.map {
+            ChatLine(id: $0.id, text: $0.text, isMine: $0.isMine, sender: $0.isMine ? nil : $0.senderName, sentAt: $0.sentAt)
+        }, outbox)
+    }
+
+    /// Optimistic send (Android EventChatStore.send). False only when it can't be sent at all.
+    func sendQueued(_ text: String) -> Bool {
+        guard room != nil, let clean = ChatOutbox.clean(text) else { return false }
+        let item = OutgoingMessage(id: UUID().uuidString.lowercased(), text: clean, sentAt: .now, state: .sending)
+        outbox.append(item)
+        Task { await deliver(item) }
+        return true
+    }
+
+    func retry(_ id: String) {
+        guard let i = outbox.firstIndex(where: { $0.id == id && $0.state == .failed }) else { return }
+        outbox[i].state = .sending
+        let item = outbox[i]
+        Task { await deliver(item) }
+    }
+
+    func discard(_ id: String) { outbox.removeAll { $0.id == id } }
+
+    private func deliver(_ item: OutgoingMessage) async {
+        guard let uuid = UUID(uuidString: item.id) else { return }
+        do {
+            try await service.sendEvent(item.text, id: uuid, eventID: eventID)
+            await load()
+            outbox.removeAll { $0.id == item.id }
+        } catch {
+            if let i = outbox.firstIndex(where: { $0.id == item.id }) { outbox[i].state = .failed }
+        }
+    }
     private let eventID: String
     private let service: any SocialServicing
 

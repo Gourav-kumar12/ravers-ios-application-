@@ -26,8 +26,10 @@ struct ChatView: View {
                     RvBanner(message: error, symbol: "wifi.slash")
                         .padding(.horizontal, RvSpace.gutter).padding(.bottom, RvSpace.s)
                 }
-                SocialChatThread(items: store.thread(for: raver)) { m in
-                    SocialMessageBubble(text: m.text, isMine: m.isMine, sentAt: m.sentAt)
+                SocialChatThread(items: store.lines(for: raver)) { m in
+                    SocialMessageBubble(text: m.text, isMine: m.isMine, sentAt: m.sentAt, state: m.state,
+                                        onRetry: { store.retry(m.id, to: raver) },
+                                        onDiscard: { store.discard(m.id, for: raver) })
                 } empty: {
                     if !threadLoaded {
                         RvLoader().frame(maxWidth: .infinity).padding(.vertical, RvSpace.xxl)
@@ -116,9 +118,14 @@ struct ChatView: View {
     }
 
     private func send() async {
-        if await store.send(draft, to: raver, id: requestID) {
+        if raver.isDemo {
+            if await store.send(draft, to: raver, id: requestID) {
+                draft = ""
+                requestID = UUID()
+            }
+        } else if store.sendQueued(draft, to: raver) {
+            // The message shows at once; typing the next one never waits for the network.
             draft = ""
-            requestID = UUID()
         }
     }
 
