@@ -12,27 +12,27 @@ import SwiftUI
 // MARK: - Model
 
 struct VenueArea: Codable, Hashable {
-    let x0: CGFloat, z0: CGFloat, x1: CGFloat, z1: CGFloat
+    var x0: CGFloat, z0: CGFloat, x1: CGFloat, z1: CGFloat
     var cx: CGFloat { (x0 + x1) / 2 }
     var cz: CGFloat { (z0 + z1) / 2 }
 }
 
 struct VenueLandmark: Codable, Hashable {
-    let label: String
-    let x: CGFloat
-    let z: CGFloat
+    var label: String
+    var x: CGFloat
+    var z: CGFloat
 }
 
 /// A standing area sold as its own ticket. All facts are fixed properties of the room, never live data.
 struct VenueZone: Codable, Hashable, Identifiable {
-    let id: String
-    let name: String
+    var id: String
+    var name: String
     /// "#RRGGBB"
-    let hex: String
-    let area: VenueArea
+    var hex: String
+    var area: VenueArea
     /// Floor height above the main floor, for raised decks.
     var elevation: CGFloat = 0
-    let capacity: Int
+    var capacity: Int
     var view: String = ""
     var entry: String = ""
     var includes: [String] = []
@@ -65,6 +65,21 @@ struct VenueZone: Codable, Hashable, Identifiable {
         crowdDensity = try c.decodeIfPresent(CGFloat.self, forKey: .crowdDensity) ?? 1.5
     }
 
+    /// Android's `VenueZone` serializer: every field, defaults included.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encode(hex, forKey: .hex)
+        try c.encode(area, forKey: .area)
+        try c.encode(elevation, forKey: .elevation)
+        try c.encode(capacity, forKey: .capacity)
+        try c.encode(view, forKey: .view)
+        try c.encode(entry, forKey: .entry)
+        try c.encode(includes, forKey: .includes)
+        try c.encode(crowdDensity, forKey: .crowdDensity)
+    }
+
     var color: Color {
         let raw = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
         return Color(hex: UInt32(raw, radix: 16) ?? 0xF2051F)
@@ -82,9 +97,9 @@ struct VenueZone: Codable, Hashable, Identifiable {
 }
 
 struct VenuePlan: Codable, Hashable {
-    let minX: CGFloat, maxX: CGFloat, minZ: CGFloat, maxZ: CGFloat
-    let stage: VenueArea
-    let zones: [VenueZone]
+    var minX: CGFloat, maxX: CGFloat, minZ: CGFloat, maxZ: CGFloat
+    var stage: VenueArea
+    var zones: [VenueZone]
     var landmarks: [VenueLandmark] = []
     /// Ticket id → zone id. Not part of the stored plan: derived from each pass's `zone_id`.
     var passZones: [String: String] = [:]
@@ -112,6 +127,19 @@ struct VenuePlan: Codable, Hashable {
         landmarks = try c.decodeIfPresent([VenueLandmark].self, forKey: .landmarks) ?? []
         defaultZone = try c.decodeIfPresent(String.self, forKey: .defaultZone)
         if zones.isEmpty { throw DecodingError.dataCorruptedError(forKey: .zones, in: c, debugDescription: "No zones") }
+    }
+
+    /// Android's `VenuePlan` serializer: `passZones` is never stored, a null `default_zone` is left out.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(minX, forKey: .minX)
+        try c.encode(maxX, forKey: .maxX)
+        try c.encode(minZ, forKey: .minZ)
+        try c.encode(maxZ, forKey: .maxZ)
+        try c.encode(stage, forKey: .stage)
+        try c.encode(zones, forKey: .zones)
+        try c.encode(landmarks, forKey: .landmarks)
+        try c.encodeIfPresent(defaultZone, forKey: .defaultZone)
     }
 
     var width: CGFloat { maxX - minX }

@@ -3,8 +3,8 @@ import Observation
 import Supabase
 
 /// An editable party, saved through `party_save(p)` (supabase/migrations/202611210010_parties.sql, shared
-/// with Android). The venue plan is left as is: Android edits it, and a party without one uses the built-in
-/// warehouse room.
+/// with Android). `venuePlan` nil is the built-in warehouse room; the Venue step edits the party's own plan
+/// (VenueEditing.swift / VenueEditorView.swift, a port of Android's venue editor).
 struct PartyDraft: Equatable {
     struct Slot: Equatable, Identifiable { var id = UUID(); var time = ""; var artist = ""; var isHeadline = false }
     struct Tier: Equatable, Identifiable {
@@ -30,13 +30,26 @@ struct PartyDraft: Equatable {
     var posterPath = ""
     var lineup: [Slot] = []
     var passes: [Tier] = [Tier(passID: "p1", name: "Phase 1")]
-    /// Kept untouched from the server row (Android's venue editor owns it).
-    var venuePlan: Any? = nil
+    /// The party's own room plan; nil = the app's built-in warehouse room (saved as `venue_plan: null`).
+    var venuePlan: VenuePlan? = nil
+    /// A stored plan this app couldn't read: sent back untouched, and the Venue step says it can't be edited here.
+    var unreadablePlan: Any? = nil
 
     static func == (a: PartyDraft, b: PartyDraft) -> Bool {
         a.id == b.id && a.name == b.name && a.venue == b.venue && a.city == b.city && a.address == b.address
             && a.startsAt == b.startsAt && a.endsAt == b.endsAt && a.genres == b.genres && a.about == b.about
             && a.aboutTitle == b.aboutTitle && a.posterPath == b.posterPath && a.lineup == b.lineup && a.passes == b.passes
+            && a.venuePlan == b.venuePlan && (a.unreadablePlan == nil) == (b.unreadablePlan == nil)
+    }
+
+    /// `venue_plan` as sent to `party_save`: the plan's JSON (Android's VenuePlan serialization), or null.
+    var venuePlanJSON: Any {
+        if let plan = venuePlan,
+           let data = try? JSONEncoder().encode(plan),
+           let obj = try? JSONSerialization.jsonObject(with: data) {
+            return obj
+        }
+        return unreadablePlan ?? NSNull()
     }
 
     /// A URL-safe id from the name ("Void Frequency 2" → "void-frequency-2").
@@ -68,6 +81,7 @@ struct PartyDraft: Equatable {
         for (i, s) in lineup.enumerated() where s.time.trimmingCharacters(in: .whitespaces).isEmpty || s.artist.trimmingCharacters(in: .whitespaces).isEmpty {
             out.append("Lineup slot \(i + 1): add a time and an artist.")
         }
+        out.append(contentsOf: venueProblems.map(venueProblemLine))
         return out
     }
 
@@ -87,7 +101,7 @@ struct PartyDraft: Equatable {
                 d["zone_id"] = t.zoneID ?? NSNull()
                 return d
             },
-            "venue_plan": venuePlan ?? NSNull(),
+            "venue_plan": venuePlanJSON,
         ]
         if isNew { p["is_new"] = true }
         return p
@@ -118,7 +132,14 @@ struct PartyDraft: Equatable {
                  perks: ($0["perks"] as? [String] ?? []).joined(separator: ", "),
                  zoneID: $0["zone_id"] as? String)
         }
-        if let plan = row["venue_plan"], !(plan is NSNull) { venuePlan = plan }
+        if let plan = row["venue_plan"], !(plan is NSNull) {
+            if let data = try? JSONSerialization.data(withJSONObject: plan),
+               let typed = try? JSONDecoder().decode(VenuePlan.self, from: data) {
+                venuePlan = typed
+            } else {
+                unreadablePlan = plan
+            }
+        }
     }
 }
 
@@ -211,6 +232,9 @@ final class PartyEditorStore {
         case "PASS_SOLD": return "A pass that has sales can't be removed, repriced or cut below what's sold."
         case "BAD_REQUEST":
             if r.field == "id" { return "That page id can't be used (it may already exist). Pick another." }
+            if let field = r.field, field.hasPrefix("venue_plan") || field == "passes.zone_id" {
+                return venueProblemMessage(field) + (r.index.map { " (#\($0 + 1))" } ?? "")
+            }
             if let field = r.field { return "Check \(field.replacingOccurrences(of: "_", with: " "))\(r.index.map { " #\($0 + 1)" } ?? "")." }
             return "Check the details and try again."
         default: return OrganizerMessages.forCode(r.code)
