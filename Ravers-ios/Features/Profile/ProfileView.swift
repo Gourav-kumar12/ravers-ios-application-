@@ -1,699 +1,436 @@
-
-
 import SwiftUI
 import CoreImage.CIFilterBuiltins
 
-/// The account-menu screens the Profile tab can push.
+/// The screens the Profile tab can push.
 enum ProfileRoute: Hashable {
-    case helpSupport
-    case accountSettings
-
-    /// Maps a menu row title to its destination, or nil if the row has none yet.
-    init?(menuTitle: String) {
-        switch menuTitle {
-        case "Help & Support":      self = .helpSupport
-        case "Accounts & Settings": self = .accountSettings
-        default:                    return nil
-        }
-    }
+    case editProfile, hostRave, djApply, helpSupport, accountSettings, organizer, wallet, till, findParty
 }
 
-
+/// Profile tab, matching Android features/profile/ProfileView.kt.
 struct ProfileView: View {
     @Environment(VaultStore.self) private var vault
     @Environment(ProfileViewModel.self) private var model
     @Environment(AuthViewModel.self) private var auth
-    @Environment(GlobalTokenStore.self) private var tokens
     @Environment(OrganizerStore.self) private var organizer
     @Environment(WalletStore.self) private var wallet
-    @State private var showEditProfile = false
-    @State private var showHostRave = false
-    @State private var ticket: UpcomingPass?
-    /// Which account-menu screen to push, if any.
-    @State private var route: ProfileRoute?
+    @Environment(\.showVaultPasses) private var showVaultPasses
+    @State private var path: [ProfileRoute] = []
+    @State private var openTicket: Ticket?
+    @State private var confirmSignOut = false
+    private let dj = DjApplicationService.shared
+
+    private var upcoming: [Ticket] {
+        let now = Date()
+        return vault.tickets.filter { $0.isActive && $0.event.date > now }.sorted { $0.event.date < $1.event.date }
+    }
+    private var parties: Int { Set(vault.tickets.filter(\.grantsEventChat).map(\.event.id)).count }
+    private var crew: Int { model.profile?.crewCount ?? 0 }
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                Color.rvBackground.ignoresSafeArea()
-
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 22) {
-                        if model.isLoading {
-                            HStack(spacing: 8) {
-                                ProgressView().tint(Color.rvRed)
-                                Text("Loading your profile…")
-                                    .font(.brand(size: 13, weight: .medium))
-                                    .foregroundStyle(Color.rvTextMuted)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        header
-                        if shouldShowContactPrompt {
-                            emailPrompt
-                        }
-                        statsRow
-                        if organizer.role.isOrganizer {
-                            NavigationLink { OrganizerView() } label: {
-                                HStack(spacing: 14) {
-                                    Image(systemName: "person.text.rectangle").font(.brand(.title3)).foregroundStyle(Color.rvRed)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Organizer").font(.brand(.headline))
-                                        Text(organizer.role == .superAdmin ? "Party pages, teams and totals" : "Your parties and team totals")
-                                            .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
-                                    }
-                                    Spacer()
-                                    Image(systemName: "chevron.right").foregroundStyle(Color.rvTextMuted)
-                                }
-                                .padding(18)
-                                .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 18))
-                            }.foregroundStyle(Color.rvText)
-                        }
-                        if wallet.isEnabled {
-                            NavigationLink { WalletView() } label: {
-                                HStack(spacing: 14) {
-                                    Image(systemName: "circle.hexagongrid.fill").font(.title3).foregroundStyle(Color.rvRed)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Rave Tokens").font(.brand(.headline))
-                                        Text("\(wallet.balance.formatted()) tokens · Pay at the bar with your QR")
-                                            .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
-                                    }
-                                    Spacer()
-                                    Image(systemName: "chevron.right").foregroundStyle(Color.rvTextMuted)
-                                }
-                                .padding(18)
-                                .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 18))
-                            }.foregroundStyle(Color.rvText)
-                        }
-                        if wallet.isEnabled && wallet.flags.staffCount > 0 {
-                            NavigationLink { TillView() } label: {
-                                HStack(spacing: 14) {
-                                    Image(systemName: "creditcard.and.123").font(.title3).foregroundStyle(Color.rvRed)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Staff till").font(.brand(.headline))
-                                        Text("Take Rave Tokens at your bar").font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
-                                    }
-                                    Spacer()
-                                    Image(systemName: "chevron.right").foregroundStyle(Color.rvTextMuted)
-                                }
-                                .padding(18)
-                                .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 18))
-                            }.foregroundStyle(Color.rvText)
-                        }
-                        // The old iOS-only token wallet (public.token_*) is retired in favour of Rave Tokens.
-                        if false && tokens.canReceive {
-                            NavigationLink { GlobalTokenReceiveView() } label: {
-                                Label("Receive tokens", systemImage: "qrcode.viewfinder")
-                                    .font(.brand(.headline)).frame(maxWidth: .infinity, alignment: .leading).padding(18)
-                                    .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 18))
-                            }.foregroundStyle(Color.rvText)
-                        }
-                        if false && tokens.isAdmin {
-                            NavigationLink { GlobalTokenAdminView() } label: {
-                                Label("Token administration", systemImage: "person.badge.key")
-                                    .font(.brand(.headline)).frame(maxWidth: .infinity, alignment: .leading).padding(18)
-                                    .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 18))
-                            }.foregroundStyle(Color.rvText)
-                        }
-                        upcomingSection
-                        hostRaveCard
-    
-                        SettingsCard(model: model)
-                        menuList
-                        signOutButton
+        NavigationStack(path: $path) {
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    TabHeader("Profile") {
+                        CircleIconButton("gearshape", label: "Accounts and settings") { path.append(.accountSettings) }
+                            .offset(x: RvSpace.xs)
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.top, 12)
-                    .padding(.bottom, 28)
+                    identitySection
+                    upcomingSection
+                    creatorCard(
+                        symbol: "mic.fill", status: model.profile?.isHostingRave == true ? "LIVE IN PARTY" : nil,
+                        title: "HOST A RAVE",
+                        message: model.profile?.isHostingRave == true ? "Edit or unpublish your rave."
+                            : "Share a party with the RAVERS.IN community."
+                    ) { path.append(.hostRave) }
+                    creatorCard(
+                        symbol: "headphones", status: dj.current?.status.uppercased(), statusDim: dj.current?.status == "declined",
+                        title: dj.current == nil ? "APPLY AS A DJ" : "YOUR DJ APPLICATION",
+                        message: dj.current.map { djStatusLine($0.status) }
+                            ?? "Showcase your sound on RAVERS.IN and get booked for parties."
+                    ) { path.append(.djApply) }
+                    ProfileSettingsCard(model: model).padding(.top, RvSpace.l)
+                    menuCard.padding(.top, RvSpace.l)
+                    RvButton("SIGN OUT", variant: .destructive, loading: auth.isLoading,
+                             symbol: "rectangle.portrait.and.arrow.right", height: 52) { confirmSignOut = true }
+                        .padding(.top, RvSpace.xl)
+                        .padding(.horizontal, RvSpace.gutter)
                 }
-                .frame(maxWidth: 440)
+                .frame(maxWidth: 560)
+                .padding(.bottom, RvSpace.xxxl)
+                .frame(maxWidth: .infinity)
             }
-            .navigationDestination(isPresented: $showEditProfile) {
-                EditProfileView(model: model)
-            }
-            .navigationDestination(isPresented: $showHostRave) {
-                HostRaveView(model: model)
-            }
-            .navigationDestination(item: $route) { route in
+            // Like Android's statusBarsPadding: scrolled content stops below the status bar.
+            .clipped()
+            .background(Rv.background.ignoresSafeArea())
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: ProfileRoute.self) { route in
                 switch route {
-                case .helpSupport:      HelpSupportView()
-                case .accountSettings:  AccountSettingsView()
+                case .editProfile: EditProfileView(model: model)
+                case .hostRave: HostRaveView(model: model)
+                case .djApply: DjApplyView(model: model)
+                case .helpSupport: HelpSupportView()
+                case .accountSettings: AccountSettingsView(onEditProfile: { path.append(.editProfile) })
+                case .organizer: OrganizerView()
+                case .wallet: WalletView()
+                case .till: TillView()
+                case .findParty: PartyView()
                 }
             }
-            .sheet(item: $ticket) { pass in
-                TicketQRView(pass: pass)
-                    .presentationDetents([.medium, .large])
+            .sheet(item: $openTicket) { ticket in
+                ProfileTicketQRSheet(ticket: ticket).presentationDetents([.medium, .large])
             }
         }
         .task { await model.load(forceRefresh: true) }
-        .task { await wallet.refresh() }
+        .task { try? await dj.mine() }
         .refreshable { await wallet.refresh(); await organizer.refreshRole(); await model.load(forceRefresh: true) }
         .onChange(of: model.settings) { _, _ in model.scheduleSettingsSave() }
-        .alert("Profile sync issue", isPresented: Binding(
-            get: { model.errorMessage != nil },
-            set: { if !$0 { model.errorMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) { model.errorMessage = nil }
+        .alert("Sign out?", isPresented: $confirmSignOut) {
+            Button("Cancel", role: .cancel) {}
+            Button("Sign out", role: .destructive) { dj.reset(); Task { await auth.signOut() } }
         } message: {
-            Text(model.errorMessage ?? "")
+            Text("You'll need a new code from your email to sign back in. Your passes and profile stay saved to your account.")
+        }
+        .profileAlert("Settings not saved", message: Binding(get: { model.errorMessage }, set: { model.errorMessage = $0 }))
+    }
+
+    // MARK: - Identity
+
+    @ViewBuilder
+    private var identitySection: some View {
+        if let profile = model.profile {
+            if let error = model.loadError {
+                RvBanner(message: "Couldn't refresh your profile. Showing what was last synced.", actionTitle: "RETRY",
+                         onAction: { Task { await model.load(forceRefresh: true) } })
+                    .padding(.horizontal, RvSpace.gutter).padding(.vertical, RvSpace.s)
+                    .accessibilityHint(error)
+            }
+            identityHeader(profile)
+            if parties == 0 && vault.count == 0 && crew == 0 {
+                // With passes already booked, "No parties yet" would contradict Upcoming below.
+                if upcoming.isEmpty { noPartiesLine }
+            } else {
+                statReadouts
+            }
+            let email = profile.email.trimmingCharacters(in: .whitespacesAndNewlines)
+            let phone = profile.phone.trimmingCharacters(in: .whitespacesAndNewlines)
+            if email.isEmpty || phone.isEmpty { contactPrompt(email: email, phone: phone) }
+        } else if let error = model.loadError, !model.isLoading {
+            RvErrorState(message: error, onRetry: { Task { await model.load(forceRefresh: true) } })
+        } else {
+            headerSkeleton
         }
     }
 
-    // MARK: - Stats (Parties / Pieces owned / Crew)
-
-    private var statsRow: some View {
-        HStack(spacing: 12) {
-            statCard(value: "\(model.profile?.partiesCount ?? 0)", label: "PARTIES")
-            // Pieces owned reflects the live vault cart / orders in real time.
-            statCard(value: "\(vault.count)", label: "PIECES\nOWNED")
-            statCard(value: "\(model.profile?.crewCount ?? 0)", label: "CREW")
+    private func identityHeader(_ profile: UserProfile) -> some View {
+        let name = profile.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let handle = profile.handle.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+        let hasName = !name.isEmpty
+        let headline = hasName ? name.uppercased() : (handle.isEmpty ? "Raver" : "@\(handle)")
+        return VStack(alignment: .leading, spacing: RvSpace.l) {
+            HStack(spacing: RvSpace.l) {
+                ProfileAvatar(name: name, photo: profile.primaryPhoto)
+                VStack(alignment: .leading, spacing: RvSpace.xs) {
+                    // A handle is an identifier, not a name: original case, never broken across lines.
+                    Text(headline).rvStyle(hasName ? RvType.displayM : RvType.readoutM).foregroundStyle(Rv.text)
+                        .lineLimit(hasName ? 2 : 1).truncationMode(.tail)
+                        .accessibilityAddTraits(.isHeader)
+                    if hasName && !handle.isEmpty {
+                        Text("@\(handle)").rvStyle(RvType.mono).foregroundStyle(Rv.textMuted).lineLimit(1)
+                    }
+                    if !hasName {
+                        TextAction("Add your name") { path.append(.editProfile) }.offset(x: -RvSpace.xs)
+                    }
+                    if !profile.city.isEmpty {
+                        HStack(spacing: RvSpace.xs) {
+                            Image(systemName: "mappin").font(.system(size: 12)).foregroundStyle(Rv.red)
+                            Text(profile.city).rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted).lineLimit(1)
+                        }
+                    }
+                    Eyebrow("MEMBER SINCE \(profile.memberSince.uppercased())", color: Rv.textDim)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            RvButton("EDIT PROFILE", variant: .secondary, symbol: "pencil", height: 48) { path.append(.editProfile) }
         }
+        .padding(.horizontal, RvSpace.gutter).padding(.top, RvSpace.m).padding(.bottom, RvSpace.l)
     }
 
-    private func statCard(value: String, label: String) -> some View {
-        VStack(spacing: 8) {
-            Text(value)
-                .font(.brand(size: 30, weight: .heavy))
-                .foregroundStyle(Color.rvText)
-            Text(label)
-                .font(.brand(size: 11, weight: .semibold, design: .monospaced))
-                .tracking(1.5)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Color.rvTextMuted)
+    private var headerSkeleton: some View {
+        VStack(spacing: RvSpace.l) {
+            HStack(spacing: RvSpace.l) {
+                RvSkeleton(radius: 44).frame(width: 88, height: 88)
+                VStack(alignment: .leading, spacing: RvSpace.s) {
+                    RvSkeleton().frame(height: 26)
+                    RvSkeleton().frame(width: 120, height: 14)
+                    RvSkeleton().frame(width: 100, height: 14)
+                }
+            }
+            RvSkeleton(radius: RvRadius.m).frame(height: 84)
+        }
+        .padding(.horizontal, RvSpace.gutter).padding(.vertical, RvSpace.l)
+    }
+
+    /// Replaces the stats card while every count is zero: "00 / 00 / 00" reads as a placeholder.
+    private var noPartiesLine: some View {
+        Button { path.append(.findParty) } label: {
+            HStack(spacing: 0) {
+                Text("No parties yet · ").rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
+                Text("Find one →").rvStyle(RvType.label).foregroundStyle(Rv.redText)
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: RvSpace.touch)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RvPressStyle(scale: 0.985))
+        .padding(.horizontal, RvSpace.gutter)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Open Party")
+    }
+
+    private var statReadouts: some View {
+        RvCard(padding: 0) {
+            HStack(spacing: 0) {
+                readout(parties, "PARTIES")
+                Rectangle().fill(Rv.hairline).frame(width: 1, height: 40)
+                readout(vault.count, "PIECES")
+                Rectangle().fill(Rv.hairline).frame(width: 1, height: 40)
+                readout(crew, "CREW")
+            }
+            .padding(.vertical, RvSpace.l)
+        }
+        .padding(.horizontal, RvSpace.gutter)
+    }
+
+    private func readout(_ value: Int, _ label: String) -> some View {
+        VStack(spacing: RvSpace.xs) {
+            Text("\(value)").rvStyle(RvType.readoutL).foregroundStyle(Rv.text)
+            Eyebrow(label, color: Rv.textDim)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 96)
-        .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.rvBorder, lineWidth: 1)
-        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(value) \(label.lowercased())")
     }
 
-    // MARK: - Upcoming tickets
+    private func contactPrompt(email: String, phone: String) -> some View {
+        let missing = email.isEmpty && phone.isEmpty ? "Add your email and phone"
+            : (email.isEmpty ? "Add your email address" : "Add your phone number")
+        return Button { path.append(.editProfile) } label: {
+            HStack(spacing: RvSpace.m) {
+                Image(systemName: "envelope.fill").font(.system(size: 18)).foregroundStyle(Rv.red)
+                VStack(alignment: .leading, spacing: RvSpace.xxs) {
+                    Text(missing).rvStyle(RvType.titleS).foregroundStyle(Rv.text)
+                    Text("We send pass confirmations and receipts here.").rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                ProfileChevron()
+            }
+            .padding(.horizontal, RvSpace.l).padding(.vertical, RvSpace.m)
+            .frame(minHeight: 56)
+            .background(RoundedRectangle(cornerRadius: RvRadius.s).fill(Rv.redTint))
+            .overlay(RoundedRectangle(cornerRadius: RvRadius.s).stroke(Rv.red.opacity(0.35)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RvPressStyle(scale: 0.985))
+        .padding(.horizontal, RvSpace.gutter).padding(.vertical, RvSpace.s)
+    }
+
+    // MARK: - Upcoming passes
 
     @ViewBuilder
     private var upcomingSection: some View {
-        if !model.upcomingPasses.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                sectionTitle("UPCOMING")
-                VStack(spacing: 12) {
-                    ForEach(model.upcomingPasses) { pass in
-                        upcomingRow(pass)
-                    }
+        if !upcoming.isEmpty {
+            SectionHeader("Upcoming", action: "All passes") { showVaultPasses?() }
+                .padding(.leading, RvSpace.gutter).padding(.trailing, RvSpace.gutter - RvSpace.xs)
+                .padding(.top, RvSpace.xl).padding(.bottom, RvSpace.s)
+            ForEach(upcoming) { ticket in
+                upcomingRow(ticket).padding(.horizontal, RvSpace.gutter).padding(.vertical, RvSpace.xs)
+            }
+        }
+    }
+
+    private func upcomingRow(_ ticket: Ticket) -> some View {
+        Button { openTicket = ticket } label: {
+            HStack(spacing: RvSpace.m) {
+                VStack(spacing: 0) {
+                    Text(profileDatePattern(ticket.event.date, "d")).rvStyle(RvType.readoutM).foregroundStyle(Rv.text)
+                    Text(profileDatePattern(ticket.event.date, "MMM").uppercased()).rvStyle(RvType.monoS)
+                        .foregroundStyle(Rv.redText)
                 }
-            }
-        }
-    }
-
-    private func upcomingRow(_ pass: UpcomingPass) -> some View {
-        HStack(spacing: 14) {
-            thumbnail(pass.imageName)
-                .frame(width: 56, height: 56)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(pass.eventName)
-                    .font(.brand(size: 17, weight: .bold))
-                    .foregroundStyle(Color.rvText)
-                Text("\(pass.dateText) · \(pass.tier)")
-                    .font(.brand(size: 13, weight: .regular, design: .monospaced))
-                    .foregroundStyle(Color.rvTextMuted)
-            }
-
-            Spacer()
-
-            // Show the ticket QR to be scanned at the door.
-            Button { ticket = pass } label: {
-                Image(systemName: "qrcode")
-                    .font(.brand(size: 22, weight: .medium))
-                    .foregroundStyle(Color.rvText)
-                    .frame(width: 44, height: 44)
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(14)
-        .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.rvBorder, lineWidth: 1)
-        )
-    }
-
-    // MARK: - Host a Rave
-
-    private var hostRaveCard: some View {
-        Button { showHostRave = true } label: {
-            HStack(alignment: .center, spacing: 14) {
-                Image(systemName: "music.mic.circle.fill")
-                    .font(.brand(size: 28, weight: .medium))
-                    .foregroundStyle(Color.rvRed)
-                    .frame(width: 88, height: 88)
-                    .background(Color.rvRed.opacity(0.14), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("HOST A RAVE")
-                        .font(.brand(size: 17, weight: .heavy, design: .monospaced))
-                        .tracking(0.8)
-                        .foregroundStyle(Color.rvText)
-                    Text(model.profile?.isHostingRave == true ? "Your rave is live in Party." : "Share a party with the Raverse community.")
-                        .font(.brand(size: 12, weight: .medium))
-                        .foregroundStyle(Color.rvTextMuted)
-                        .multilineTextAlignment(.leading)
+                .frame(width: 56).padding(.vertical, RvSpace.s)
+                .background(RoundedRectangle(cornerRadius: RvRadius.s).fill(Rv.surface0))
+                .overlay(RoundedRectangle(cornerRadius: RvRadius.s).stroke(Rv.border))
+                VStack(alignment: .leading, spacing: RvSpace.xxs) {
+                    Text(ticket.event.name).rvStyle(RvType.titleS).foregroundStyle(Rv.text).lineLimit(1)
+                    Text("\(profileDatePattern(ticket.event.date, "EEE · HH:mm").uppercased()) · \(ticket.tier.name.uppercased())\(ticket.quantity > 1 ? " ×\(ticket.quantity)" : "")")
+                        .rvStyle(RvType.monoS).foregroundStyle(Rv.textMuted).lineLimit(1)
+                    Text(ticket.event.venue).rvStyle(RvType.bodyS).foregroundStyle(Rv.textDim).lineLimit(1)
                 }
-
-                Spacer(minLength: 0)
-
-                Image(systemName: "chevron.right")
-                    .font(.brand(size: 14, weight: .bold))
-                    .foregroundStyle(Color.rvTextMuted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "qrcode").font(.system(size: 22)).foregroundStyle(Rv.text).frame(width: RvSpace.touch, height: RvSpace.touch)
             }
-            .padding(16)
-            .background(
-                LinearGradient(colors: [Color.rvSurface, Color.rvRed.opacity(0.11)],
-                               startPoint: .leading, endPoint: .trailing),
-                in: RoundedRectangle(cornerRadius: 20, style: .continuous)
-            )
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.rvRed.opacity(0.32), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-        .disabled(model.profile == nil || model.isLoading)
-    }
-
-    // MARK: - Been there
-
-
-    // MARK: - Small shared pieces
-
-    private func sectionTitle(_ text: String) -> some View {
-        Text(text)
-            .font(.brand(size: 18, weight: .heavy))
-            .foregroundStyle(Color.rvText)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder
-    private func thumbnail(_ name: String) -> some View {
-        if UIImage(named: name) != nil {
-            Image(name).resizable().scaledToFill()
-        } else {
-            LinearGradient(colors: [Color.rvRedDeep, .black],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-        }
-    }
-
-    // MARK: - Header
-
-    private var header: some View {
-        HStack(alignment: .center, spacing: 14) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Hey\(firstName.map { ", \($0)" } ?? "")!")
-                    .font(.brand(size: 26, weight: .heavy))
-                    .foregroundStyle(Color.rvText)
-
-                Button {
-                    showEditProfile = true
-                } label: {
-                    HStack(spacing: 3) {
-                        Text("Edit Profile")
-                            .font(.brand(size: 13, weight: .semibold))
-                        Image(systemName: "chevron.right")
-                            .font(.brand(size: 10, weight: .bold))
-                    }
-                    .foregroundStyle(Color.rvRed)
-                }
-                .buttonStyle(.plain)
-            }
-
-            Spacer()
-
-            avatar
-        }
-    }
-
-    private var avatar: some View {
-        Group {
-            if let data = model.profile?.primaryPhoto, let image = UIImage(data: data) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else if let name = model.profile?.avatarName {
-                Image(name)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                Image(systemName: "person.fill")
-                    .font(.brand(size: 22, weight: .semibold))
-                    .foregroundStyle(Color.rvTextMuted)
-            }
-        }
-        .frame(width: 52, height: 52)
-        .background(Color.rvSurface)
-        .clipShape(Circle())
-        .overlay(Circle().stroke(Color.rvBorder, lineWidth: 1))
-    }
-
-    // MARK: - Email prompt (accented top card)
-
-    private var shouldShowContactPrompt: Bool {
-        let email = model.profile?.email.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let phone = model.profile?.phone.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return email.isEmpty || phone.isEmpty
-    }
-
-    private var emailPrompt: some View {
-        let email = model.profile?.email ?? ""
-        let phone = model.profile?.phone ?? ""
-        let hasContact = !email.isEmpty || !phone.isEmpty
-
-        return Button {
-            showEditProfile = true
-        } label: {
-            HStack(spacing: 14) {
-                Image(systemName: hasContact ? "envelope.fill" : "envelope.badge")
-                    .font(.brand(size: 18, weight: .semibold))
-                    .foregroundStyle(Color.rvRed)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(hasContact ? (email.isEmpty ? phone : email) : "Get tickets on email!")
-                        .font(.brand(size: 15, weight: .bold))
-                        .foregroundStyle(Color.rvText)
-                        .lineLimit(1)
-                    Text(hasContact
-                         ? (!email.isEmpty && !phone.isEmpty ? phone : "Tap to edit your contact details")
-                         : "Add your email address")
-                        .font(.brand(size: 12, weight: .medium))
-                        .foregroundStyle(Color.rvTextMuted)
-                }
-
-                Spacer()
-
-                Image(systemName: "chevron.right")
-                    .font(.brand(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.rvTextMuted)
-            }
-            .padding(16)
-            .background(Color.rvRed.opacity(0.12), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(Color.rvRed.opacity(0.35), lineWidth: 1)
-            )
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: - Menu list
-
-    private var menuList: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(model.menuItems.enumerated()), id: \.element.id) { index, item in
-                MenuRow(item: item) {
-                    route = ProfileRoute(menuTitle: item.title)
-                }
-                if index < model.menuItems.count - 1 {
-                    Divider()
-                        .overlay(Color.rvBorder)
-                        .padding(.leading, 56)
-                }
-            }
-        }
-        .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color.white.opacity(0.08), lineWidth: 1)
-        )
-    }
-
-    // MARK: - Sign out
-
-    private var signOutButton: some View {
-        Button {
-            Task { await auth.signOut() }
-        } label: {
-            Text("Sign out")
-                .font(.brand(size: 15, weight: .bold))
-                .foregroundStyle(Color.rvRed)
-                .frame(maxWidth: .infinity)
-                .frame(height: 52)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(Color.rvRed.opacity(0.6), lineWidth: 1)
-                )
-        }
-        .buttonStyle(.plain)
-        .padding(.top, 4)
-    }
-
-    // MARK: - Helpers
-
-    private var firstName: String? {
-        guard let name = model.profile?.displayName.split(separator: " ").first else { return nil }
-        return name.prefix(1).uppercased() + name.dropFirst().lowercased()
-    }
-}
-
-// MARK: - Menu row
-
-private struct MenuRow: View {
-    let item: ProfileMenuItem
-    /// Tapped — the parent decides where (if anywhere) to navigate.
-    let onTap: () -> Void
-
-    var body: some View {
-        Button {
-            onTap()
-        } label: {
-            HStack(spacing: 14) {
-                Image(systemName: item.icon)
-                    .font(.brand(size: 18, weight: .medium))
-                    .foregroundStyle(Color.rvText)
-                    .frame(width: 26)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.title)
-                        .font(.brand(size: 15, weight: .semibold))
-                        .foregroundStyle(Color.rvText)
-                    if let subtitle = item.subtitle {
-                        Text(subtitle)
-                            .font(.brand(size: 12, weight: .medium))
-                            .foregroundStyle(Color.rvTextMuted)
-                    }
-                }
-
-                Spacer()
-
-                if let badge = item.badge {
-                    Text(badge)
-                        .font(.brand(size: 10, weight: .bold))
-                        .foregroundStyle(Color.rvRed)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.rvRed.opacity(0.15), in: Capsule())
-                }
-
-                Image(systemName: "chevron.right")
-                    .font(.brand(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.rvTextMuted)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 15)
+            .padding(RvSpace.m)
+            .background(RoundedRectangle(cornerRadius: RvRadius.m).fill(Rv.surface))
+            .overlay(RoundedRectangle(cornerRadius: RvRadius.m).stroke(Rv.hairline))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RvPressStyle(scale: 0.985))
+        .accessibilityHint("Show entry QR")
+    }
+
+    // MARK: - Creator cards (Host a rave, Apply as a DJ)
+
+    private func creatorCard(symbol: String, status: String?, statusDim: Bool = false, title: String, message: String,
+                             action: @escaping () -> Void) -> some View {
+        let enabled = model.profile != nil
+        let shape = RoundedRectangle(cornerRadius: RvRadius.m)
+        return Button(action: action) {
+            HStack(spacing: RvSpace.l) {
+                Image(systemName: symbol).font(.system(size: 22, weight: .semibold)).foregroundStyle(Rv.red)
+                    .frame(width: 56, height: 56)
+                    .background(RoundedRectangle(cornerRadius: RvRadius.s).fill(Rv.redTint))
+                VStack(alignment: .leading, spacing: RvSpace.xs) {
+                    if let status { ProfileStatusEyebrow(text: status, dim: statusDim) }
+                    Text(title).rvStyle(RvType.displayS).foregroundStyle(Rv.text)
+                    Text(message).rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted).multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                ProfileChevron()
+            }
+            .padding(RvSpace.l)
+            .background(shape.fill(LinearGradient(colors: [Rv.surface, Rv.redTint], startPoint: .leading, endPoint: .trailing)))
+            .overlay(shape.stroke(Rv.red.opacity(0.32)))
+            .contentShape(shape)
+        }
+        .buttonStyle(RvPressStyle(scale: 0.985))
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.5)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .padding(.horizontal, RvSpace.gutter).padding(.top, RvSpace.l)
+    }
+
+    // MARK: - Menu
+
+    private var menuCard: some View {
+        ProfileMenuCard {
+            ProfileMenuRow(symbol: "ticket", title: "Your Passes", subtitle: "Event tickets and entry QR codes") { showVaultPasses?() }
+            ProfileMenuDivider()
+            if organizer.role.isOrganizer {
+                ProfileMenuRow(symbol: "person.text.rectangle", title: "Organizer",
+                               subtitle: "Take payments and see your team's totals") { path.append(.organizer) }
+                ProfileMenuDivider()
+            }
+            if wallet.isEnabled {
+                ProfileMenuRow(symbol: "circle.hexagongrid", title: "Rave Tokens",
+                               subtitle: "\(Fmt.number(wallet.balance)) tokens · Pay at the bar with your QR") { path.append(.wallet) }
+                ProfileMenuDivider()
+                if wallet.flags.staffCount > 0 {
+                    ProfileMenuRow(symbol: "creditcard.and.123", title: "Staff till", subtitle: "Take Rave Tokens at your bar") {
+                        path.append(.till)
+                    }
+                    ProfileMenuDivider()
+                }
+            }
+            ProfileMenuRow(symbol: "questionmark.circle", title: "Help & Support", subtitle: "FAQs and how to reach us") {
+                path.append(.helpSupport)
+            }
+            ProfileMenuDivider()
+            ProfileMenuRow(symbol: "gearshape", title: "Accounts & Settings", subtitle: "Payments, your data and account") {
+                path.append(.accountSettings)
+            }
+        }
+        .padding(.horizontal, RvSpace.gutter)
     }
 }
 
-// MARK: - Privacy & Notifications settings card
+/// "Pending" etc. for the DJ card and the application screen.
+func djStatusLine(_ status: String) -> String {
+    switch status {
+    case "pending": "Application received. We'll review your mix and get back to you."
+    case "reviewing": "We're listening to your mix now."
+    case "approved": "You're in. We'll reach out about upcoming bookings."
+    case "declined": "Not this time. Keep sharing your sound, and thanks for applying."
+    default: "Application sent."
+    }
+}
 
-/// A grouped card with two expandable dropdowns — Privacy and Notifications.
-/// Tapping a header reveals its toggle rows; toggles bind straight into the
-/// shared ProfileViewModel so their state persists while the tab is alive.
-private struct SettingsCard: View {
+// MARK: - Privacy & Notifications
+
+private struct ProfileSettingsCard: View {
     @Bindable var model: ProfileViewModel
     @State private var privacyOpen = false
     @State private var notificationsOpen = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            disclosure(
-                icon: "lock.shield",
-                title: "Privacy",
-                subtitle: "Ghost mode, visibility & attendance",
-                isOpen: $privacyOpen
-            ) {
-                toggleRow("Ghost mode", "Hide your profile from Partner discovery", $model.ghostMode)
-                toggleRow("Show my area", "Partners see your neighbourhood, never your address", $model.showMyArea)
-                toggleRow("Share attendance", "Crew can see which parties you hold passes for", $model.shareAttendance)
-
+        let ready = model.settingsReady
+        ProfileMenuCard {
+            ProfileDisclosure(symbol: "shield.lefthalf.filled", title: "Privacy", subtitle: "Ghost mode, visibility and attendance",
+                              isOpen: $privacyOpen) {
+                ProfileToggleRow(title: "Ghost mode", subtitle: "Hide your profile from Partner discovery", isOn: $model.ghostMode, enabled: ready)
+                ProfileToggleRow(title: "Show my area", subtitle: "Partners see your neighbourhood, never your address",
+                                 isOn: $model.showMyArea, enabled: ready)
+                ProfileToggleRow(title: "Share attendance", subtitle: "Crew can see which parties you hold passes for",
+                                 isOn: $model.shareAttendance, enabled: ready)
                 if model.ghostMode {
-                    Text("YOU ARE INVISIBLE ON PARTNER RIGHT NOW")
-                        .font(.brand(size: 11, weight: .semibold, design: .monospaced))
-                        .tracking(1)
-                        .foregroundStyle(Color.rvRed)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 2)
+                    Eyebrow("You are invisible on Partner right now", color: Rv.redText).padding(.top, RvSpace.xs)
                 }
             }
-
-            Divider().overlay(Color.rvBorder)
-
-            disclosure(
-                icon: "bell",
-                title: "Notifications",
-                subtitle: "Drops, party alerts & sync requests",
-                isOpen: $notificationsOpen
-            ) {
-                toggleRow("Drops", "New hardware and apparel releases", $model.notifyDrops)
-                toggleRow("Party alerts", "New parties near you and lineup changes", $model.notifyPartyAlerts)
-                toggleRow("Sync requests", "When someone wants you in their crew", $model.notifySyncRequests)
+            ProfileMenuDivider(inset: false)
+            ProfileDisclosure(symbol: "bell", title: "Notifications", subtitle: "Drops, party alerts and sync requests",
+                              isOpen: $notificationsOpen) {
+                ProfileToggleRow(title: "Drops", subtitle: "New hardware and apparel releases", isOn: $model.notifyDrops, enabled: ready)
+                ProfileToggleRow(title: "Party alerts", subtitle: "New parties near you and lineup changes",
+                                 isOn: $model.notifyPartyAlerts, enabled: ready)
+                ProfileToggleRow(title: "Sync requests", subtitle: "When someone wants you in their crew",
+                                 isOn: $model.notifySyncRequests, enabled: ready)
+            }
+            if !ready {
+                Text("Settings unlock once your profile has loaded.").rvStyle(RvType.bodyS).foregroundStyle(Rv.textDim)
+                    .padding(.horizontal, RvSpace.l).padding(.bottom, RvSpace.m)
             }
         }
-        .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color.white.opacity(0.08), lineWidth: 1)
-        )
-    }
-
-    // MARK: - Expandable header + content
-
-    @ViewBuilder
-    private func disclosure<Content: View>(
-        icon: String,
-        title: String,
-        subtitle: String,
-        isOpen: Binding<Bool>,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(spacing: 0) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.22)) { isOpen.wrappedValue.toggle() }
-            } label: {
-                HStack(spacing: 14) {
-                    Image(systemName: icon)
-                        .font(.brand(size: 18, weight: .medium))
-                        .foregroundStyle(Color.rvText)
-                        .frame(width: 26)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title)
-                            .font(.brand(size: 15, weight: .semibold))
-                            .foregroundStyle(Color.rvText)
-                        Text(subtitle)
-                            .font(.brand(size: 12, weight: .medium))
-                            .foregroundStyle(Color.rvTextMuted)
-                    }
-
-                    Spacer()
-
-                    Image(systemName: "chevron.down")
-                        .font(.brand(size: 13, weight: .bold))
-                        .foregroundStyle(Color.rvTextMuted)
-                        .rotationEffect(.degrees(isOpen.wrappedValue ? 180 : 0))
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 15)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            if isOpen.wrappedValue {
-                VStack(spacing: 16) {
-                    content()
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
-            }
-        }
-    }
-
-    private func toggleRow(_ title: String, _ subtitle: String, _ isOn: Binding<Bool>) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.brand(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.rvText)
-                Text(subtitle)
-                    .font(.brand(size: 12, weight: .medium))
-                    .foregroundStyle(Color.rvTextMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 12)
-            Toggle("", isOn: isOn)
-                .labelsHidden()
-                .tint(Color.rvRed)
-        }
+        .padding(.horizontal, RvSpace.gutter)
     }
 }
 
 // MARK: - Ticket QR sheet
 
-/// The entry ticket for an upcoming pass — a scannable QR generated from the
-/// pass code, shown at the door.
-private struct TicketQRView: View {
-    let pass: UpcomingPass
+/// The entry pass for an upcoming ticket: a scannable QR of the pass code, shown at the door.
+private struct ProfileTicketQRSheet: View {
+    let ticket: Ticket
+    private var code: String { ticket.code ?? ticket.id }
 
     var body: some View {
-        ZStack {
-            Color.rvBackground.ignoresSafeArea()
-
-            VStack(spacing: 20) {
-                Capsule()
-                    .fill(Color.rvBorder)
-                    .frame(width: 40, height: 5)
-                    .padding(.top, 10)
-
-                VStack(spacing: 4) {
-                    Text(pass.eventName)
-                        .font(.brand(size: 22, weight: .heavy))
-                        .foregroundStyle(Color.rvText)
-                    Text("\(pass.dateText) · \(pass.tier)")
-                        .font(.brand(size: 14, weight: .regular, design: .monospaced))
-                        .foregroundStyle(Color.rvTextMuted)
-                }
-
-                qrImage
-                    .interpolation(.none)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 220, height: 220)
-                    .padding(20)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-
-                Text(pass.code)
-                    .font(.brand(size: 15, weight: .semibold, design: .monospaced))
-                    .tracking(2)
-                    .foregroundStyle(Color.rvText)
-
-                Text("Show this at the door to be scanned")
-                    .font(.brand(size: 13, weight: .medium))
-                    .foregroundStyle(Color.rvTextMuted)
-
-                Spacer()
+        VStack(spacing: RvSpace.l) {
+            VStack(spacing: RvSpace.xs) {
+                Eyebrow("ENTRY PASS", color: Rv.redText)
+                Text(ticket.event.name.uppercased()).rvStyle(RvType.displayS).foregroundStyle(Rv.text)
+                    .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+                Text(Fmt.dateBadge(ticket.event.date)).rvStyle(RvType.mono).foregroundStyle(Rv.textMuted)
+                Text(ticket.tier.name.uppercased() + (ticket.quantity > 1 ? " · ADMITS \(ticket.quantity)" : ""))
+                    .rvStyle(RvType.monoS).foregroundStyle(Rv.text)
             }
-            .padding(.horizontal, 24)
+            qrImage.interpolation(.none).resizable().scaledToFit().frame(width: 220, height: 220)
+                .padding(RvSpace.l)
+                .background(RoundedRectangle(cornerRadius: RvRadius.m).fill(.white))
+                .accessibilityLabel("Entry QR code for \(ticket.event.name)")
+            Text(code).rvStyle(RvType.mono).tracking(2).foregroundStyle(Rv.text)
+            Text("Show this at the door to be scanned.").rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, RvSpace.xl).padding(.top, RvSpace.xl)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Rv.surface.ignoresSafeArea())
     }
 
-    /// Generates a QR code image from the pass code using Core Image.
     private var qrImage: Image {
-        let context = CIContext()
         let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(pass.code.utf8)
+        filter.message = Data(code.utf8)
         filter.correctionLevel = "M"
-
-        if let output = filter.outputImage,
-           let cg = context.createCGImage(output, from: output.extent) {
+        if let output = filter.outputImage, let cg = CIContext().createCGImage(output, from: output.extent) {
             return Image(decorative: cg, scale: 1)
         }
         return Image(systemName: "qrcode")
     }
-}
-
-#Preview {
-    ProfileView()
-        .environment(VaultStore())
-        .environment(ProfileViewModel())
-        .environment(AuthViewModel())
-        .environment(GlobalTokenStore(userID: UUID()))
 }

@@ -1,232 +1,160 @@
-
 import SwiftUI
 
+/// Accounts & Settings (Android SettingsAndHelp.kt AccountSettingsView): payment methods, personal details,
+/// download my data, delete account.
 struct AccountSettingsView: View {
-    @Environment(\.dismiss) private var dismiss
+    var onEditProfile: () -> Void = {}
 
     @Environment(PaymentMethodStore.self) private var payments
-    @State private var showAddAccount = false
+    @Environment(ProfileViewModel.self) private var model
+    @Environment(AuthViewModel.self) private var auth
+    @State private var showEditor = false
     @State private var editingMethod: PaymentMethod?
+    @State private var removingMethod: PaymentMethod?
+    @State private var confirmDelete = false
+    @State private var deleting = false
+    @State private var deletionUnavailable = false
+    @State private var alertTitle = ""
+    @State private var alertMessage: String?
 
-    private var methods: [PaymentMethod] { payments.methods }
+    private var accountEmail: String {
+        let e = model.profile?.email.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return e.isEmpty ? "(not available)" : e
+    }
 
     var body: some View {
-        ZStack {
-            Color.rvBackground.ignoresSafeArea()
-
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 24) {
-                    topBar
-                    paymentSection
-                    preferencesSection
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 8)
-                .padding(.bottom, 32)
-            }
-            .frame(maxWidth: 440)
-        }
-        .toolbar(.hidden, for: .navigationBar)
-        .task { await payments.load() }
-        .refreshable { await payments.load() }
-        .sheet(isPresented: $showAddAccount) {
-            PaymentPreferenceEditor(method: editingMethod)
-                .presentationDetents([.large])
-        }
-    }
-
-    // MARK: - Top bar
-
-    private var topBar: some View {
-        HStack {
-            Button { dismiss() } label: {
-                Image(systemName: "chevron.left")
-                    .font(.brand(size: 16, weight: .bold))
-                    .foregroundStyle(Color.rvText)
-                    .frame(width: 40, height: 40)
-                    .background(Color.rvSurface, in: Circle())
-                    .overlay(Circle().stroke(Color.rvBorder, lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-
-            Spacer()
-
-            Text("Accounts & Settings")
-                .font(.brand(size: 16, weight: .heavy))
-                .foregroundStyle(Color.rvText)
-
-            Spacer()
-
-            Color.clear.frame(width: 40, height: 40)
-        }
-    }
-
-    // MARK: - Payment methods
-
-    private var paymentSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                sectionTitle("PAYMENT METHODS")
-                Spacer()
-                Button {
+        ProfileSubpage("Accounts & Settings") {
+            VStack(alignment: .leading, spacing: RvSpace.m) {
+                SectionHeader("Payment methods", action: "Add") {
+                    guard !payments.isBusy else { return }
                     editingMethod = nil
-                    showAddAccount = true
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "plus")
-                            .font(.brand(size: 11, weight: .bold))
-                        Text("Add account")
-                            .font(.brand(size: 13, weight: .semibold))
-                    }
-                    .foregroundStyle(Color.rvRed)
+                    showEditor = true
                 }
-                .buttonStyle(.plain)
-            }
-
-            if payments.isLoading { ProgressView().tint(.rvRed) }
-            if let error = payments.errorMessage {
-                Text(error).font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
-                Button("Retry payment preferences") { Task { await payments.load() } }
-            }
-            if methods.isEmpty {
-                emptyState
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(methods.enumerated()), id: \.element.id) { index, method in
-                        methodRow(method)
-                        if index < methods.count - 1 {
-                            Divider().overlay(Color.rvBorder).padding(.leading, 56)
+                if let error = payments.errorMessage {
+                    RvBanner(message: error, actionTitle: "RETRY", onAction: { Task { await payments.load() } })
+                }
+                if payments.methods.isEmpty && payments.isLoading {
+                    RvSkeleton().frame(height: 64)
+                } else if payments.methods.isEmpty {
+                    ProfileMenuCard {
+                        VStack(spacing: RvSpace.s) {
+                            Image(systemName: "creditcard").font(.system(size: 24)).foregroundStyle(Rv.textDim)
+                            Text("No payment methods yet").rvStyle(RvType.titleS).foregroundStyle(Rv.text)
+                            Text("Save a UPI ID or a masked card preference for faster checkout.")
+                                .rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted).multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, RvSpace.xl).padding(.horizontal, RvSpace.l)
+                    }
+                } else {
+                    ProfileMenuCard {
+                        ForEach(Array(payments.methods.enumerated()), id: \.element.id) { index, method in
+                            paymentRow(method)
+                            if index < payments.methods.count - 1 { ProfileMenuDivider() }
                         }
                     }
                 }
-                .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                )
+            }
+            VStack(alignment: .leading, spacing: RvSpace.m) {
+                SectionHeader("Account")
+                ProfileMenuCard {
+                    ProfileMenuRow(symbol: "person.text.rectangle", title: "Personal details",
+                                   subtitle: "Name, handle, email, phone and photos", action: onEditProfile)
+                    ProfileMenuDivider()
+                    ProfileMenuRow(symbol: "arrow.down.circle", title: "Download my data",
+                                   subtitle: "Email us to request a copy of your data") {
+                        ProfileSupport.open(
+                            subject: "Data export request",
+                            body: "Hi RAVERS.IN team,\n\nPlease send me a copy of the personal data linked to my account.\n\nAccount email: \(accountEmail)\n"
+                        ) { showAlert("No email app", ProfileSupport.noEmailApp) }
+                    }
+                    ProfileMenuDivider()
+                    ProfileMenuRow(symbol: "trash", title: "Delete account", subtitle: "Permanently remove your account and data",
+                                   tint: Rv.red, enabled: !deleting) { confirmDelete = true }
+                }
+                if deleting {
+                    HStack(spacing: RvSpace.s) {
+                        RvLoader(barWidth: 3, height: 16)
+                        Text("Deleting your account…").rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
+                    }
+                }
             }
         }
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "creditcard")
-                .font(.brand(size: 26, weight: .regular))
-                .foregroundStyle(Color.rvTextMuted)
-            Text("No payment methods yet")
-                .font(.brand(size: 14, weight: .semibold))
-                .foregroundStyle(Color.rvText)
-            Text("Save a UPI ID or masked card preference for checkout.")
-                .font(.brand(size: 12, weight: .medium))
-                .foregroundStyle(Color.rvTextMuted)
-                .multilineTextAlignment(.center)
+        .task { await payments.load() }
+        .sheet(isPresented: $showEditor) {
+            PaymentPreferenceEditor(method: editingMethod).presentationDetents([.large])
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 28)
-        .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color.white.opacity(0.08), lineWidth: 1)
-        )
+        .alert("Remove payment method?", isPresented: Binding(get: { removingMethod != nil }, set: { if !$0 { removingMethod = nil } }),
+               presenting: removingMethod) { method in
+            Button("Cancel", role: .cancel) { removingMethod = nil }
+            Button("Remove", role: .destructive) { Task { await payments.delete(method); removingMethod = nil } }
+        } message: { method in
+            Text("\(method.label) (\(method.detail)) will no longer be offered at checkout. You can add it again any time.")
+        }
+        .alert("Delete your account?", isPresented: $confirmDelete) {
+            Button("Keep my account", role: .cancel) {}
+            Button("Delete forever", role: .destructive) { deleteAccount() }
+        } message: {
+            Text("This permanently deletes your profile, photos, passes, orders, saved payment preferences, matches and messages. Passes for upcoming parties will stop working. This can't be undone.")
+        }
+        .alert("Not available yet", isPresented: $deletionUnavailable) {
+            Button("Close", role: .cancel) {}
+            Button("Email support") {
+                ProfileSupport.open(
+                    subject: "Account deletion request",
+                    body: "Hi RAVERS.IN team,\n\nPlease delete my account and all data linked to it.\n\nAccount email: \(accountEmail)\n"
+                ) { showAlert("No email app", ProfileSupport.noEmailApp) }
+            }
+        } message: {
+            Text("Account deletion isn't available yet. Email \(ProfileSupport.email) and we'll delete it within 30 days.")
+        }
+        .profileAlert(alertTitle, message: $alertMessage)
     }
 
-    private func methodRow(_ method: PaymentMethod) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: method.kind.icon)
-                .font(.brand(size: 18, weight: .medium))
-                .foregroundStyle(Color.rvRed)
-                .frame(width: 26)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(method.label)
-                    .font(.brand(size: 15, weight: .semibold))
-                    .foregroundStyle(Color.rvText)
-                Text(method.detail)
-                    .font(.brand(size: 12, weight: .medium))
-                    .foregroundStyle(Color.rvTextMuted)
+    private func paymentRow(_ method: PaymentMethod) -> some View {
+        HStack(spacing: RvSpace.m) {
+            Image(systemName: method.kind.icon).font(.system(size: 17)).foregroundStyle(Rv.red).frame(width: 24)
+            VStack(alignment: .leading, spacing: RvSpace.xxs) {
+                Text(method.label).rvStyle(RvType.titleS).foregroundStyle(Rv.text)
+                Text(method.detail).rvStyle(RvType.monoS).foregroundStyle(Rv.textMuted)
             }
-
-            Spacer()
-
-            Button {
+            .frame(maxWidth: .infinity, alignment: .leading)
+            CircleIconButton("pencil", label: "Edit \(method.label)") {
                 editingMethod = method
-                showAddAccount = true
-            } label: {
-                Image(systemName: "pencil").frame(width: 40, height: 40).foregroundStyle(Color.rvRed)
+                showEditor = true
             }
-            .accessibilityLabel("Edit payment preference")
-            .disabled(payments.isBusy)
-
-            Button {
-                Task { await payments.delete(method) }
-            } label: {
-                Image(systemName: "trash")
-                    .font(.brand(size: 15, weight: .medium))
-                    .foregroundStyle(Color.rvTextMuted)
-                    .frame(width: 40, height: 40)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Remove payment preference")
-            .disabled(payments.isBusy)
+            .disabled(payments.isBusy).opacity(payments.isBusy ? 0.4 : 1)
+            CircleIconButton("trash", label: "Remove \(method.label)", tint: Rv.textMuted) { removingMethod = method }
+                .disabled(payments.isBusy).opacity(payments.isBusy ? 0.4 : 1)
         }
         .privacySensitive()
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
+        .padding(.leading, RvSpace.l).padding(.trailing, RvSpace.xs)
+        .frame(minHeight: 64)
     }
 
-    // MARK: - Account preferences
+    private func showAlert(_ title: String, _ message: String) {
+        alertTitle = title
+        alertMessage = message
+    }
 
-    private var preferencesSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionTitle("ACCOUNT")
-            VStack(spacing: 0) {
-                linkRow(icon: "person.text.rectangle", title: "Personal details")
-                Divider().overlay(Color.rvBorder).padding(.leading, 56)
-                linkRow(icon: "arrow.down.circle", title: "Download my data")
-                Divider().overlay(Color.rvBorder).padding(.leading, 56)
-                linkRow(icon: "trash", title: "Delete account", destructive: true)
+    private func deleteAccount() {
+        guard !deleting else { return }
+        deleting = true
+        Task {
+            defer { deleting = false }
+            do {
+                try await ProfileAccountDeletion.deleteAccount()
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                DjApplicationService.shared.reset()
+                await auth.signOut()
+            } catch is ProfileAccountDeletion.Unavailable {
+                deletionUnavailable = true
+            } catch {
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
+                let reason = (error as? URLError) != nil ? "Couldn't reach RAVERS.IN." : error.localizedDescription
+                showAlert("Couldn't delete account",
+                          "\(reason) Your account has not been deleted. Try again, or email \(ProfileSupport.email).")
             }
-            .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(Color.white.opacity(0.08), lineWidth: 1)
-            )
         }
     }
-
-    private func linkRow(icon: String, title: String, destructive: Bool = false) -> some View {
-        Button {
-            // Row action.
-        } label: {
-            HStack(spacing: 14) {
-                Image(systemName: icon)
-                    .font(.brand(size: 18, weight: .medium))
-                    .foregroundStyle(destructive ? Color.rvRed : Color.rvText)
-                    .frame(width: 26)
-                Text(title)
-                    .font(.brand(size: 15, weight: .semibold))
-                    .foregroundStyle(destructive ? Color.rvRed : Color.rvText)
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.brand(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.rvTextMuted)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 15)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func sectionTitle(_ text: String) -> some View {
-        Text(text)
-            .font(.brand(size: 13, weight: .heavy, design: .monospaced))
-            .tracking(1.5)
-            .foregroundStyle(Color.rvTextMuted)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-#Preview {
-    NavigationStack { AccountSettingsView() }.environment(PaymentMethodStore())
 }
