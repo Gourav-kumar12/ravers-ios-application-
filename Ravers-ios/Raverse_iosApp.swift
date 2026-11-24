@@ -17,6 +17,8 @@ struct Raverse_iosApp: App {
 //            OTPVerifyView()
 //            MainTabView()
             RootView()
+                // Same as Android: the app is always dark, so the Liquid Glass tab bar is dark glass too.
+                .preferredColorScheme(.dark)
             //
         }
     }
