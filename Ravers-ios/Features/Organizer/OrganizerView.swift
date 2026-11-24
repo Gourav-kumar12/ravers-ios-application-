@@ -133,7 +133,7 @@ struct OrganizerView: View {
     private var grandTotal: some View {
         RvCard {
             Eyebrow("All parties")
-            RaveTokenAmount(amount: store.parties.reduce(0) { $0 + $1.total }, numberStyle: RvType.displayL)
+            OrgTokenAmount(amount: store.parties.reduce(0) { $0 + $1.total }, numberStyle: RvType.displayL)
                 .padding(.top, RvSpace.s)
             Text(plural(store.parties.count, "party", "parties")).rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
                 .padding(.top, RvSpace.xs)
@@ -179,7 +179,7 @@ private struct PartyCard: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .trailing, spacing: RvSpace.xs) {
-                    RaveTokenAmount(amount: party.total)
+                    OrgTokenAmount(amount: party.total)
                     if party.status != "open" { RvChip(party.status) }
                 }
             }
@@ -239,7 +239,7 @@ struct OrganizerPartyView: View {
         }
         RvCard {
             Eyebrow("Party total")
-            RaveTokenAmount(amount: party.total, numberStyle: RvType.displayL).padding(.top, RvSpace.s)
+            OrgTokenAmount(amount: party.total, numberStyle: RvType.displayL).padding(.top, RvSpace.s)
         }
         .accessibilityElement(children: .combine)
         SectionHeader("Team")
@@ -316,7 +316,7 @@ private struct AdminRow: View {
                         .rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                RaveTokenAmount(amount: admin.total)
+                OrgTokenAmount(amount: admin.total)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel([ "Number \(rank)", admin.label, you ? "you" : nil, former ? "former admin" : nil,

@@ -11,6 +11,7 @@
 import SwiftUI
 
 struct ProductDetailView: View {
+    @Environment(\.jumpToTab) private var jumpToTab
     let product: Product
     /// Other catalog items shown in the "RUNS WITH IT" rail.
     var related: [Product] = []
@@ -75,7 +76,7 @@ struct ProductDetailView: View {
             if toastVisible {
                 StoreToast(message: "Added to Vault", actionTitle: "VIEW") {
                     toastVisible = false
-                    goToVault = true
+                    if let jumpToTab { jumpToTab(.vault(.holding)) } else { goToVault = true }
                 }
                 .padding(.top, RvSpace.s)
                 .transition(.move(edge: .top).combined(with: .opacity))

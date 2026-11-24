@@ -21,6 +21,7 @@ struct RootView: View {
                 }
             }
         }
+        .overlay { IntroVideoGate() }
         .environment(auth)
         .task { await auth.start() }
         .alert("You're signed in", isPresented: $auth.showLoginSuccess) {

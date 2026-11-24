@@ -8,6 +8,7 @@ enum ProfileRoute: Hashable {
 
 /// Profile tab, matching Android features/profile/ProfileView.kt.
 struct ProfileView: View {
+    @Environment(\.jumpToTab) private var jumpToTab
     @Environment(VaultStore.self) private var vault
     @Environment(ProfileViewModel.self) private var model
     @Environment(AuthViewModel.self) private var auth
@@ -172,7 +173,7 @@ struct ProfileView: View {
 
     /// Replaces the stats card while every count is zero: "00 / 00 / 00" reads as a placeholder.
     private var noPartiesLine: some View {
-        Button { path.append(.findParty) } label: {
+        Button { if let jumpToTab { jumpToTab(.party) } else { path.append(.findParty) } } label: {
             HStack(spacing: 0) {
                 Text("No parties yet · ").rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
                 Text("Find one →").rvStyle(RvType.label).foregroundStyle(Rv.redText)

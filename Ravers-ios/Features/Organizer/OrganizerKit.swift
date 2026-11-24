@@ -1,7 +1,7 @@
 import SwiftUI
 
 // Organizer-only building blocks that the shared kit (Core/Kit) doesn't have yet, ported from Android:
-// RaveTokenSymbol / RaveTokenAmount (core/components/RaveTokens.kt), SelectChip, LabeledField
+// OrgTokenSymbol / OrgTokenAmount (core/components/RaveTokens.kt), SelectChip, LabeledField
 // (features/profile/ProfileComponents.kt), RvConfirmDialog and the receive keypad.
 
 // MARK: - Rave Tokens
@@ -27,7 +27,7 @@ private struct BrandMarkShape: Shape {
 }
 
 /// The Rave Token symbol: the red "AV" mark on a dark coin with a red rim.
-struct RaveTokenSymbol: View {
+struct OrgTokenSymbol: View {
     var size: CGFloat = 20
     var body: some View {
         ZStack {
@@ -43,7 +43,7 @@ struct RaveTokenSymbol: View {
 }
 
 /// A Rave Token amount: coin, number, then the unit in mono, baseline-aligned.
-struct RaveTokenAmount: View {
+struct OrgTokenAmount: View {
     let amount: Int
     var numberStyle: RvTextStyle = RvType.price
     var unitStyle: RvTextStyle = RvType.monoS
@@ -52,7 +52,7 @@ struct RaveTokenAmount: View {
 
     var body: some View {
         HStack(spacing: RvSpace.xs) {
-            RaveTokenSymbol(size: min(40, max(14, numberStyle.size * 0.9))).padding(.trailing, RvSpace.xxs)
+            OrgTokenSymbol(size: min(40, max(14, numberStyle.size * 0.9))).padding(.trailing, RvSpace.xxs)
             HStack(alignment: .firstTextBaseline, spacing: RvSpace.xs) {
                 Text(OrgTokens.number(amount)).rvStyle(numberStyle).foregroundStyle(color).lineLimit(1)
                 Text(OrgTokens.unit(amount)).rvStyle(unitStyle).foregroundStyle(unitColor).lineLimit(1)

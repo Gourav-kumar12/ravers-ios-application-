@@ -55,7 +55,7 @@ struct OrganizerTakePaymentView: View {
                             .rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
                     }
                     VStack(spacing: RvSpace.xs) {
-                        RaveTokenAmount(amount: amount, numberStyle: RvType.displayXL,
+                        OrgTokenAmount(amount: amount, numberStyle: RvType.displayXL,
                                         color: amount == 0 ? Rv.textDim : (problem != nil ? Rv.warning : Rv.text))
                         if amount > 0, let problem { Text(problem).rvStyle(RvType.mono).foregroundStyle(Rv.warning) }
                     }
@@ -112,7 +112,7 @@ struct OrganizerTakePaymentView: View {
                 .frame(width: 120, height: 120)
                 .background(Circle().fill(tint.opacity(0.14))).overlay(Circle().stroke(tint.opacity(0.6), lineWidth: 2))
             if ok {
-                RaveTokenAmount(amount: amount, numberStyle: RvType.displayXL)
+                OrgTokenAmount(amount: amount, numberStyle: RvType.displayXL)
                 Text("RECEIVED").rvStyle(RvType.displayS).foregroundStyle(Rv.success)
                 Text("Paid to RAVERS.IN").rvStyle(RvType.mono).foregroundStyle(Rv.textMuted)
             } else {

@@ -10,7 +10,19 @@ private struct ShowVaultPassesKey: EnvironmentKey {
     static let defaultValue: (() -> Void)? = nil
 }
 
+/// Switches the tab bar from inside a tab (Android's app navigator): the Vault on a given tab, or Party.
+enum TabJump: Equatable { case vault(VaultView.VaultTab), party, home }
+
+private struct TabJumpKey: EnvironmentKey {
+    static let defaultValue: ((TabJump) -> Void)? = nil
+}
+
 extension EnvironmentValues {
+    var jumpToTab: ((TabJump) -> Void)? {
+        get { self[TabJumpKey.self] }
+        set { self[TabJumpKey.self] = newValue }
+    }
+
     var showVaultPasses: (() -> Void)? {
         get { self[ShowVaultPassesKey.self] }
         set { self[ShowVaultPassesKey.self] = newValue }
@@ -64,6 +76,13 @@ struct MainTabView: View {
                 .tag(Tab.profile)
         }
         .tint(.rvRed)
+        .environment(\.jumpToTab, { jump in
+            switch jump {
+            case .vault(let tab): requestedVaultTab = tab; selection = .vault
+            case .party: selection = .party
+            case .home: selection = .home
+            }
+        })
         .environment(\.showVaultPasses, {
             requestedVaultTab = .passes
             selection = .vault

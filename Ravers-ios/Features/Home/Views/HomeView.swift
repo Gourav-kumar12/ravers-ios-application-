@@ -20,6 +20,7 @@ struct HomeView: View {
     @Environment(VaultStore.self) private var vault
     @State private var showWishlist = false
     @State private var path = NavigationPath()
+    @Environment(\.jumpToTab) private var jumpToTab
     @State private var scrolled = false
     @State private var entering = !homeEntrancePlayed
 
@@ -136,7 +137,9 @@ struct HomeView: View {
             DlIconButton(symbol: wishlist.count > 0 ? "heart.fill" : "heart", label: "Wishlist", badge: wishlist.count) {
                 showWishlist = true
             }
-            DlIconButton(symbol: "bag", label: "Vault", badge: vault.count) { path.append(HomeRoute.vault) }
+            DlIconButton(symbol: "bag", label: "Vault", badge: vault.count) {
+                if let jumpToTab { jumpToTab(.vault(.holding)) } else { path.append(HomeRoute.vault) }
+            }
         }
         .frame(height: Dl.topBar)
         .padding(.leading, Dl.margin).padding(.trailing, 12)
