@@ -23,10 +23,10 @@ struct OrganizerView: View {
             } else {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("ALL PARTIES").font(.system(size: 12, weight: .bold, design: .monospaced)).foregroundStyle(Color.rvTextMuted)
+                        Text("ALL PARTIES").font(.brand(size: 12, weight: .bold, design: .monospaced)).foregroundStyle(Color.rvTextMuted)
                         Text("\(store.parties.reduce(0) { $0 + $1.total }.formatted()) tokens")
-                            .font(.system(size: 30, weight: .black)).foregroundStyle(Color.rvText)
-                        Text("Collected by your team").font(.footnote).foregroundStyle(Color.rvTextMuted)
+                            .font(.brand(size: 30, weight: .black)).foregroundStyle(Color.rvText)
+                        Text("Collected by your team").font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
                     }
                     .padding(.vertical, 6)
                 }
@@ -39,12 +39,12 @@ struct OrganizerView: View {
                         NavigationLink { OrganizerPartyView(eid: party.eid) } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack {
-                                    Text(party.name).font(.headline)
+                                    Text(party.name).font(.brand(.headline))
                                     Spacer()
-                                    Text("\(party.total.formatted())").font(.headline.monospacedDigit())
+                                    Text("\(party.total.formatted())").font(.brand(.headline).monospacedDigit())
                                 }
                                 Text("\(party.admins.filter(\.isPartyAdmin).count) admins · \(party.status.capitalized)")
-                                    .font(.footnote).foregroundStyle(Color.rvTextMuted)
+                                    .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
                             }
                         }
                     }
@@ -54,19 +54,19 @@ struct OrganizerView: View {
                         Button {
                             editing = EditTarget(id: UUID().uuidString, isNew: true)
                         } label: {
-                            Label("Create party", systemImage: "plus.circle.fill").font(.headline)
+                            Label("Create party", systemImage: "plus.circle.fill").font(.brand(.headline))
                         }
-                        if let error = editor.listError { Text(error).foregroundStyle(Color.rvRed).font(.footnote) }
+                        if let error = editor.listError { Text(error).foregroundStyle(Color.rvRed).font(.brand(.footnote)) }
                         ForEach(editor.pages) { page in
                             Button { editing = EditTarget(id: page.id, isNew: false) } label: {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text(page.name).font(.headline).foregroundStyle(Color.rvText)
-                                        Text("\(page.venue), \(page.city)").font(.footnote).foregroundStyle(Color.rvTextMuted).lineLimit(1)
+                                        Text(page.name).font(.brand(.headline)).foregroundStyle(Color.rvText)
+                                        Text("\(page.venue), \(page.city)").font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted).lineLimit(1)
                                     }
                                     Spacer()
                                     Text(page.statusLabel)
-                                        .font(.system(size: 12, weight: .bold))
+                                        .font(.brand(size: 12, weight: .bold))
                                         .foregroundStyle(page.status == "published" ? Color.green : (page.status == "cancelled" ? Color.rvRed : Color.rvTextMuted))
                                         .padding(.horizontal, 10).padding(.vertical, 4)
                                         .glassEffect(.regular, in: Capsule())
@@ -113,8 +113,8 @@ struct OrganizerPartyView: View {
             if let party {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("PARTY TOTAL").font(.system(size: 12, weight: .bold, design: .monospaced)).foregroundStyle(Color.rvTextMuted)
-                        Text("\(party.total.formatted()) tokens").font(.system(size: 30, weight: .black))
+                        Text("PARTY TOTAL").font(.brand(size: 12, weight: .bold, design: .monospaced)).foregroundStyle(Color.rvTextMuted)
+                        Text("\(party.total.formatted()) tokens").font(.brand(size: 30, weight: .black))
                     }
                     .padding(.vertical, 6)
                 }
@@ -123,17 +123,17 @@ struct OrganizerPartyView: View {
                     ForEach(Array(party.admins.enumerated()), id: \.element.id) { i, admin in
                         let you = admin.userId.lowercased() == store.userID
                         HStack(spacing: 12) {
-                            Text(String(format: "%02d", i + 1)).font(.system(.body, design: .monospaced)).foregroundStyle(Color.rvTextMuted)
+                            Text(String(format: "%02d", i + 1)).font(.brand(.body).monospacedDigit()).foregroundStyle(Color.rvTextMuted)
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 6) {
-                                    Text(admin.label).font(.headline).lineLimit(1)
+                                    Text(admin.label).font(.brand(.headline)).lineLimit(1)
                                     if you { tag("You", .rvRed) }
                                     if !admin.isPartyAdmin && !you { tag("Former", .rvTextMuted) }
                                 }
-                                Text("\(admin.receipts) payments").font(.footnote).foregroundStyle(Color.rvTextMuted)
+                                Text("\(admin.receipts) payments").font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
                             }
                             Spacer()
-                            Text(admin.total.formatted()).font(.headline.monospacedDigit())
+                            Text(admin.total.formatted()).font(.brand(.headline).monospacedDigit())
                         }
                         .swipeActions {
                             if store.canManageAdmins && admin.isPartyAdmin && admin.email?.isEmpty == false {
@@ -155,7 +155,7 @@ struct OrganizerPartyView: View {
                             }
                         }
                         .disabled(working || email.trimmingCharacters(in: .whitespaces).isEmpty)
-                        if let message { Text(message).foregroundStyle(Color.rvRed).font(.footnote) }
+                        if let message { Text(message).foregroundStyle(Color.rvRed).font(.brand(.footnote)) }
                     } header: { Text("Add admin") } footer: { Text("They need a RAVERS account with this email.") }
                 }
             } else {
@@ -176,7 +176,7 @@ struct OrganizerPartyView: View {
     }
 
     private func tag(_ text: String, _ color: Color) -> some View {
-        Text(text).font(.system(size: 11, weight: .bold)).foregroundStyle(color)
+        Text(text).font(.brand(size: 11, weight: .bold)).foregroundStyle(color)
             .padding(.horizontal, 7).padding(.vertical, 2)
             .background(color.opacity(0.15), in: Capsule())
     }
@@ -230,7 +230,7 @@ struct PartyEditorView: View {
                     }
                     .disabled(uploading || draft.id.count < 3)
                     if !draft.posterPath.isEmpty {
-                        Text(draft.posterPath).font(.caption.monospaced()).foregroundStyle(Color.rvTextMuted)
+                        Text(draft.posterPath).font(.brand(.caption).monospacedDigit()).foregroundStyle(Color.rvTextMuted)
                     }
                 }
                 Section("About") {

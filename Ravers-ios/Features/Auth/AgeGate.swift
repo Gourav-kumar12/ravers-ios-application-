@@ -168,7 +168,7 @@ struct AgeGateView: View {
     private func header(_ eyebrow: String, _ title: String, _ subtitle: String) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(eyebrow).font(.rvMono(12)).foregroundStyle(Color.rvRed)
-            Text(title).font(.system(size: 46, weight: .black)).foregroundStyle(.white)
+            Text(title).font(.brand(size: 46, weight: .black)).foregroundStyle(.white)
                 .accessibilityAddTraits(.isHeader)
             Text(subtitle).font(.rvBody(18)).foregroundStyle(.white.opacity(0.8))
         }
@@ -176,7 +176,7 @@ struct AgeGateView: View {
 
     private var signOutButton: some View {
         Button("Sign out", action: onSignOut)
-            .font(.system(size: 16, weight: .semibold))
+            .font(.brand(size: 16, weight: .semibold))
             .foregroundStyle(Color.rvTextMuted)
             .frame(maxWidth: .infinity, minHeight: 48)
             .disabled(store.isSubmitting)
@@ -186,7 +186,7 @@ struct AgeGateView: View {
         TextField(placeholder, text: text)
             .keyboardType(.numberPad)
             .multilineTextAlignment(.center)
-            .font(.system(size: 20, weight: .semibold))
+            .font(.brand(size: 20, weight: .semibold))
             .foregroundStyle(.white)
             .frame(minWidth: 64, minHeight: 56)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))

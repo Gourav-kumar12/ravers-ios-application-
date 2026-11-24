@@ -42,7 +42,7 @@ struct EventDetailView: View {
                             passActiveCard(HeldPass(tierName: ticket.tier.name, entries: ticket.quantity, code: code))
                         } else {
                             Text("\(ticket.statusLabel). View this booking under Vault → Passes.")
-                                .font(.subheadline).foregroundStyle(Color.rvTextMuted)
+                                .font(.brand(.subheadline)).foregroundStyle(Color.rvTextMuted)
                         }
                     }
                     if !event.lineup.isEmpty { lineupSection }
@@ -85,9 +85,9 @@ struct EventDetailView: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: hasPass ? "checkmark.circle.fill" : "ticket.fill")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.brand(size: 16, weight: .bold))
                 Text(passButtonTitle)
-                    .font(.system(size: 15, weight: .heavy))
+                    .font(.brand(size: 15, weight: .heavy))
                     .tracking(0.8)
             }
             .foregroundStyle(.white)
@@ -168,7 +168,7 @@ struct EventDetailView: View {
                               action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: system)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.brand(size: 15, weight: .semibold))
                 .foregroundStyle(tint)
                 .frame(width: 40, height: 40)
                 .background(.black.opacity(0.45), in: Circle())
@@ -182,7 +182,7 @@ struct EventDetailView: View {
     private var dateTimeRow: some View {
         HStack {
             Text(dateBadge)
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .font(.brand(size: 11, weight: .bold, design: .monospaced))
                 .tracking(1.0)
                 .foregroundStyle(Color.rvText)
                 .padding(.horizontal, 11)
@@ -195,9 +195,9 @@ struct EventDetailView: View {
             if let start = event.startTimeText, let end = event.endTimeText {
                 HStack(spacing: 6) {
                     Image(systemName: "clock")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.brand(size: 11, weight: .semibold))
                     Text("\(start) TO \(end)")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .font(.brand(size: 12, weight: .bold, design: .monospaced))
                         .tracking(0.5)
                 }
                 .foregroundStyle(Color.rvTextMuted)
@@ -207,17 +207,17 @@ struct EventDetailView: View {
 
     private var title: some View {
         Text(event.name)
-            .font(.system(size: 32, weight: .black))
+            .font(.brand(size: 32, weight: .black))
             .foregroundStyle(Color.rvText)
     }
 
     private var locationRow: some View {
         HStack(spacing: 6) {
             Image(systemName: "mappin.and.ellipse")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.brand(size: 12, weight: .semibold))
                 .foregroundStyle(Color.rvRed)
             Text(locationText)
-                .font(.system(size: 13, weight: .medium))
+                .font(.brand(size: 13, weight: .medium))
                 .foregroundStyle(Color.rvTextMuted)
         }
     }
@@ -227,18 +227,18 @@ struct EventDetailView: View {
     private func passActiveCard(_ pass: HeldPass) -> some View {
         HStack(spacing: 14) {
             Image(systemName: "qrcode")
-                .font(.system(size: 22, weight: .semibold))
+                .font(.brand(size: 22, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 48, height: 48)
                 .background(Color.rvRed, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("PASS ACTIVE")
-                    .font(.system(size: 13, weight: .heavy))
+                    .font(.brand(size: 13, weight: .heavy))
                     .tracking(0.5)
                     .foregroundStyle(Color.rvText)
                 Text("\(pass.tierName) · \(pass.entries) entry · \(pass.code)")
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .font(.brand(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(Color.rvTextMuted)
                     .lineLimit(1)
             }
@@ -247,7 +247,7 @@ struct EventDetailView: View {
 
             Button { } label: {
                 Text("SHOW\nQR")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.brand(size: 11, weight: .bold))
                     .multilineTextAlignment(.trailing)
                     .foregroundStyle(Color.rvText)
             }
@@ -271,11 +271,11 @@ struct EventDetailView: View {
                 ForEach(Array(event.lineup.enumerated()), id: \.element.id) { index, slot in
                     HStack(spacing: 18) {
                         Text(slot.time)
-                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .font(.brand(size: 12, weight: .bold, design: .monospaced))
                             .foregroundStyle(Color.rvTextMuted)
                             .frame(width: 44, alignment: .leading)
                         Text(slot.artist)
-                            .font(.system(size: 14, weight: slot.isHeadline ? .heavy : .regular))
+                            .font(.brand(size: 14, weight: slot.isHeadline ? .heavy : .regular))
                             .foregroundStyle(Color.rvText)
                         Spacer()
                     }
@@ -304,7 +304,7 @@ struct EventDetailView: View {
             sectionHeader(event.aboutTitle)
 
             Text(text)
-                .font(.system(size: 14, weight: .regular))
+                .font(.brand(size: 14, weight: .regular))
                 .foregroundStyle(Color.rvTextMuted)
                 .lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)
@@ -314,9 +314,9 @@ struct EventDetailView: View {
                     avatarStack
                     HStack(spacing: 5) {
                         Image(systemName: "person.2.fill")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.brand(size: 11, weight: .semibold))
                         Text("\(going) going")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.brand(size: 13, weight: .semibold))
                     }
                     .foregroundStyle(Color.rvTextMuted)
                 }
@@ -333,7 +333,7 @@ struct EventDetailView: View {
                     .frame(width: 28, height: 28)
                     .overlay(
                         Image(systemName: "person.fill")
-                            .font(.system(size: 11))
+                            .font(.brand(size: 11))
                             .foregroundStyle(.white.opacity(0.85))
                     )
                     .overlay(Circle().stroke(Color.rvBackground, lineWidth: 2))
@@ -347,14 +347,14 @@ struct EventDetailView: View {
     private var eventChatEntry: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("EVENT GROUP", systemImage: "bubble.left.and.bubble.right.fill")
-                .font(.headline).foregroundStyle(Color.rvText)
+                .font(.brand(.headline)).foregroundStyle(Color.rvText)
             Text(savedTicket?.grantsEventChat == true
                  ? "Meet the other ticket holders heading to this event."
                  : "Buy a ticket to join this event's group. Your access opens after payment is confirmed.")
-                .font(.subheadline).foregroundStyle(Color.rvTextMuted)
+                .font(.brand(.subheadline)).foregroundStyle(Color.rvTextMuted)
             NavigationLink { EventChatView(event: event) } label: {
                 Label("Open event group", systemImage: "person.3.fill")
-                    .font(.subheadline.bold()).foregroundStyle(Color.rvRed)
+                    .font(.brand(.subheadline).bold()).foregroundStyle(Color.rvRed)
             }
             .disabled(savedTicket?.grantsEventChat != true)
         }
@@ -367,16 +367,16 @@ struct EventDetailView: View {
             HStack {
                 HStack(spacing: 8) {
                     Image(systemName: "bubble.left.and.bubble.right.fill")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.brand(size: 12, weight: .semibold))
                         .foregroundStyle(Color.rvRed)
                     Text("FREQUENCY CHAT")
-                        .font(.system(size: 13, weight: .heavy))
+                        .font(.brand(size: 13, weight: .heavy))
                         .tracking(0.5)
                         .foregroundStyle(Color.rvText)
                 }
                 Spacer()
                 Text(chat.isOpen ? "OPEN" : "CLOSED")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.brand(size: 11, weight: .bold))
                     .foregroundStyle(Color.rvTextMuted)
             }
 
@@ -387,12 +387,12 @@ struct EventDetailView: View {
                     .frame(width: 26, height: 26)
                     .overlay(
                         Image(systemName: "person.fill")
-                            .font(.system(size: 10)).foregroundStyle(.white.opacity(0.85))
+                            .font(.brand(size: 10)).foregroundStyle(.white.opacity(0.85))
                     )
-                Text("\(chat.lastSender): ") .font(.system(size: 13, weight: .bold))
+                Text("\(chat.lastSender): ") .font(.brand(size: 13, weight: .bold))
                     .foregroundStyle(Color.rvText)
                  Text(chat.lastMessage)
-                    .font(.system(size: 13, weight: .regular))
+                    .font(.brand(size: 13, weight: .regular))
                     .foregroundStyle(Color.rvTextMuted)
             }
             .lineLimit(1)
@@ -409,7 +409,7 @@ struct EventDetailView: View {
 
     private func sectionHeader(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 18, weight: .heavy))
+            .font(.brand(size: 18, weight: .heavy))
             .tracking(0.5)
             .foregroundStyle(Color.rvText)
     }

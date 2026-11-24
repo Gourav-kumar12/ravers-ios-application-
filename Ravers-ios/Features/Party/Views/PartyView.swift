@@ -70,9 +70,9 @@ struct PartyView: View {
             HStack(spacing: 6) {
                 Image(systemName: "mappin").foregroundStyle(Color.rvRed)
                 Text(city ?? "All cities").foregroundStyle(Color.rvText).lineLimit(1)
-                Image(systemName: "chevron.down").font(.caption).foregroundStyle(Color.rvTextMuted)
+                Image(systemName: "chevron.down").font(.brand(.caption)).foregroundStyle(Color.rvTextMuted)
             }
-            .font(.system(size: 14, weight: .semibold))
+            .font(.brand(size: 14, weight: .semibold))
             .padding(.horizontal, 14).frame(minHeight: 44)
             .glassEffect(.regular.interactive(), in: Capsule())
         }
@@ -126,11 +126,11 @@ struct PartyView: View {
 
     private func emptyState(title: String, message: String, action: String, perform: @escaping () -> Void) -> some View {
         VStack(spacing: 10) {
-            Image(systemName: "waveform").font(.system(size: 34)).foregroundStyle(Color.rvRed)
-            Text(title).font(.system(size: 20, weight: .black)).foregroundStyle(Color.rvText)
-            Text(message).font(.system(size: 15)).foregroundStyle(Color.rvTextMuted).multilineTextAlignment(.center)
+            Image(systemName: "waveform").font(.brand(size: 34)).foregroundStyle(Color.rvRed)
+            Text(title).font(.brand(size: 20, weight: .black)).foregroundStyle(Color.rvText)
+            Text(message).font(.brand(size: 15)).foregroundStyle(Color.rvTextMuted).multilineTextAlignment(.center)
             Button(action, action: perform)
-                .font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.rvText)
+                .font(.brand(size: 15, weight: .semibold)).foregroundStyle(Color.rvText)
                 .padding(.horizontal, 18).frame(minHeight: 44)
                 .glassEffect(.regular.interactive(), in: Capsule())
                 .padding(.top, 6)

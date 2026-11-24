@@ -24,7 +24,7 @@ struct PartyPoster: View {
 
     private var fallback: some View {
         LinearGradient(colors: [Color.rvRedDeep, .black], startPoint: .topLeading, endPoint: .bottomTrailing)
-            .overlay(Image(systemName: "waveform").font(.largeTitle).foregroundStyle(.white.opacity(0.4)))
+            .overlay(Image(systemName: "waveform").font(.brand(.largeTitle)).foregroundStyle(.white.opacity(0.4)))
     }
 }
 
@@ -55,12 +55,12 @@ struct PartyHero<Trailing: View>: View {
                 }
                 Spacer()
                 Text("PARTIES")
-                    .font(.system(size: 54, weight: .black).italic())
+                    .font(.brand(size: 54, weight: .black).italic())
                     .foregroundStyle(LinearGradient(colors: [.white, Color(red: 0.79, green: 0.78, blue: 0.75)],
                                                     startPoint: .top, endPoint: .bottom))
                     .accessibilityAddTraits(.isHeader)
                 Text("FIND  •  BOOK  •  RAVE")
-                    .font(.system(size: 13, weight: .semibold)).tracking(4)
+                    .font(.brand(size: 13, weight: .semibold)).tracking(4)
                     .foregroundStyle(Color.rvTextMuted)
                     .padding(.top, 4).padding(.bottom, 8)
             }
@@ -93,7 +93,7 @@ struct GenreChip: View {
     var body: some View {
         Button(action: action) {
             Label(genre, systemImage: genreSymbol(genre))
-                .font(.system(size: 14, weight: .semibold))
+                .font(.brand(size: 14, weight: .semibold))
                 .foregroundStyle(selected ? .white : Color.rvText)
                 .padding(.horizontal, 16).frame(minHeight: 44)
                 .background {
@@ -151,10 +151,10 @@ struct WhenTiles: View {
                         withAnimation(.snappy) { selected = on ? nil : w }
                     } label: {
                         VStack(spacing: 6) {
-                            Image(systemName: w.symbol).font(.system(size: 20, weight: .semibold))
+                            Image(systemName: w.symbol).font(.brand(size: 20, weight: .semibold))
                                 .foregroundStyle(on ? Color.rvRed : Color.rvText)
                             Text(w.lines)
-                                .font(.system(size: w == .weekend ? 14 : 16, weight: .heavy).width(.condensed))
+                                .font(.brand(size: w == .weekend ? 14 : 16, weight: .heavy).width(.condensed))
                                 .multilineTextAlignment(.center)
                                 .foregroundStyle(on ? Color.rvRed : Color.rvText)
                         }
@@ -205,18 +205,18 @@ struct PartyRowCard: View {
                                             startPoint: .leading, endPoint: .trailing))
                 VStack(alignment: .leading, spacing: 6) {
                     Text("\(Self.badge.string(from: event.date).uppercased())  •  \(event.city.uppercased())")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .font(.brand(size: 11, weight: .bold, design: .monospaced))
                         .foregroundStyle(Color.rvTextMuted).lineLimit(1)
                         .padding(.trailing, 30)
                     Text(event.name.uppercased())
-                        .font(.system(size: 22, weight: .black)).foregroundStyle(Color.rvText)
+                        .font(.brand(size: 22, weight: .black)).foregroundStyle(Color.rvText)
                         .lineLimit(2).minimumScaleFactor(0.8)
                     Label(event.venue, systemImage: "mappin")
-                        .font(.system(size: 13)).foregroundStyle(Color.rvTextMuted).lineLimit(1)
+                        .font(.brand(size: 13)).foregroundStyle(Color.rvTextMuted).lineLimit(1)
                     HStack(spacing: 8) {
                         Text(event.fromPrice > 0 ? "Starts at ₹\(event.fromPrice.formatted())" : "Hosted by you")
-                            .font(.system(size: 14, weight: .bold)).lineLimit(1)
-                        Image(systemName: "arrow.right").font(.system(size: 13, weight: .bold))
+                            .font(.brand(size: 14, weight: .bold)).lineLimit(1)
+                        Image(systemName: "arrow.right").font(.brand(size: 13, weight: .bold))
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14).padding(.vertical, 7)
@@ -231,7 +231,7 @@ struct PartyRowCard: View {
             }
             Button(action: onSave) {
                 Image(systemName: isSaved ? "bookmark.fill" : "bookmark")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.brand(size: 15, weight: .semibold))
                     .foregroundStyle(isSaved ? Color.rvRed : Color.rvText)
                     .frame(width: 36, height: 36)
                     .glassEffect(.regular.interactive(), in: Circle())
@@ -334,7 +334,7 @@ struct DjAvatar: View {
 
     var body: some View {
         Text(dj.initials)
-            .font(.system(size: size * 0.32, weight: .black))
+            .font(.brand(size: size * 0.32, weight: .black))
             .foregroundStyle(Color.rvText)
             .frame(width: size, height: size)
             .background(Circle().fill(RadialGradient(colors: [Color.rvSurface, .black], center: .center,
@@ -360,7 +360,7 @@ struct DjRow: View {
                     Button { onOpen(dj) } label: {
                         VStack(spacing: 8) {
                             DjAvatar(dj: dj, size: 62)
-                            Text(dj.name).font(.system(size: 13, weight: .semibold))
+                            Text(dj.name).font(.brand(size: 13, weight: .semibold))
                                 .foregroundStyle(Color.rvText).lineLimit(1)
                         }
                         .frame(width: 76)
@@ -394,21 +394,21 @@ struct DjProfileView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     VStack(spacing: 8) {
                         DjAvatar(dj: dj, size: 120).padding(.top, 16)
-                        Text(dj.name.uppercased()).font(.system(size: 34, weight: .black))
+                        Text(dj.name.uppercased()).font(.brand(size: 34, weight: .black))
                             .foregroundStyle(Color.rvText).multilineTextAlignment(.center)
                             .padding(.top, 12).accessibilityAddTraits(.isHeader)
                         Text((dj.genres + dj.cities).joined(separator: " · "))
-                            .font(.system(size: 14)).foregroundStyle(Color.rvTextMuted).multilineTextAlignment(.center)
+                            .font(.brand(size: 14)).foregroundStyle(Color.rvTextMuted).multilineTextAlignment(.center)
                         if dj.headlines {
-                            Text("Headliner").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.rvRed)
+                            Text("Headliner").font(.brand(size: 13, weight: .bold)).foregroundStyle(Color.rvRed)
                         }
                     }
                     .frame(maxWidth: .infinity)
                     if let bio = dj.bio {
-                        Text(bio).font(.system(size: 16)).foregroundStyle(Color.rvTextMuted).padding(.top, 24)
+                        Text(bio).font(.brand(size: 16)).foregroundStyle(Color.rvTextMuted).padding(.top, 24)
                     }
                     Text(dj.parties.count == 1 ? "PLAYING AT 1 PARTY" : "PLAYING AT \(dj.parties.count) PARTIES")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced)).tracking(1)
+                        .font(.brand(size: 12, weight: .bold, design: .monospaced)).tracking(1)
                         .foregroundStyle(Color.rvTextMuted).padding(.top, 28).padding(.bottom, 12)
                     VStack(spacing: 0) {
                         ForEach(Array(dj.parties.enumerated()), id: \.offset) { i, sets in
@@ -441,16 +441,16 @@ struct DjProfileView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
-                        Text(event.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Color.rvText).lineLimit(1)
+                        Text(event.name).font(.brand(size: 16, weight: .semibold)).foregroundStyle(Color.rvText).lineLimit(1)
                         if sets.contains(where: \.isHeadline) {
-                            Text("Headline").font(.system(size: 11, weight: .bold, design: .monospaced))
+                            Text("Headline").font(.brand(size: 11, weight: .bold, design: .monospaced))
                                 .foregroundStyle(Color.rvRed)
                                 .padding(.horizontal, 8).padding(.vertical, 2)
                                 .background(Color.rvRed.opacity(0.15), in: Capsule())
                         }
                     }
-                    Text(line).font(.system(size: 13)).foregroundStyle(Color.rvTextMuted).lineLimit(1)
-                    Text("\(event.venue), \(event.city)").font(.system(size: 13))
+                    Text(line).font(.brand(size: 13)).foregroundStyle(Color.rvTextMuted).lineLimit(1)
+                    Text("\(event.venue), \(event.city)").font(.brand(size: 13))
                         .foregroundStyle(Color.rvTextMuted.opacity(0.7)).lineLimit(1)
                 }
                 Spacer()

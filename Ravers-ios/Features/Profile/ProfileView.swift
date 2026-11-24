@@ -42,7 +42,7 @@ struct ProfileView: View {
                             HStack(spacing: 8) {
                                 ProgressView().tint(Color.rvRed)
                                 Text("Loading your profile…")
-                                    .font(.system(size: 13, weight: .medium))
+                                    .font(.brand(size: 13, weight: .medium))
                                     .foregroundStyle(Color.rvTextMuted)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -55,11 +55,11 @@ struct ProfileView: View {
                         if organizer.role.isOrganizer {
                             NavigationLink { OrganizerView() } label: {
                                 HStack(spacing: 14) {
-                                    Image(systemName: "person.text.rectangle").font(.title3).foregroundStyle(Color.rvRed)
+                                    Image(systemName: "person.text.rectangle").font(.brand(.title3)).foregroundStyle(Color.rvRed)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text("Organizer").font(.headline)
+                                        Text("Organizer").font(.brand(.headline))
                                         Text(organizer.role == .superAdmin ? "Party pages, teams and totals" : "Your parties and team totals")
-                                            .font(.footnote).foregroundStyle(Color.rvTextMuted)
+                                            .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
                                     }
                                     Spacer()
                                     Image(systemName: "chevron.right").foregroundStyle(Color.rvTextMuted)
@@ -71,14 +71,14 @@ struct ProfileView: View {
                         if TokensFeature.enabled && tokens.canReceive {
                             NavigationLink { GlobalTokenReceiveView() } label: {
                                 Label("Receive tokens", systemImage: "qrcode.viewfinder")
-                                    .font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(18)
+                                    .font(.brand(.headline)).frame(maxWidth: .infinity, alignment: .leading).padding(18)
                                     .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 18))
                             }.foregroundStyle(Color.rvText)
                         }
                         if TokensFeature.enabled && tokens.isAdmin {
                             NavigationLink { GlobalTokenAdminView() } label: {
                                 Label("Token administration", systemImage: "person.badge.key")
-                                    .font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(18)
+                                    .font(.brand(.headline)).frame(maxWidth: .infinity, alignment: .leading).padding(18)
                                     .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 18))
                             }.foregroundStyle(Color.rvText)
                         }
@@ -140,10 +140,10 @@ struct ProfileView: View {
     private func statCard(value: String, label: String) -> some View {
         VStack(spacing: 8) {
             Text(value)
-                .font(.system(size: 30, weight: .heavy))
+                .font(.brand(size: 30, weight: .heavy))
                 .foregroundStyle(Color.rvText)
             Text(label)
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .font(.brand(size: 11, weight: .semibold, design: .monospaced))
                 .tracking(1.5)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Color.rvTextMuted)
@@ -181,10 +181,10 @@ struct ProfileView: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(pass.eventName)
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.brand(size: 17, weight: .bold))
                     .foregroundStyle(Color.rvText)
                 Text("\(pass.dateText) · \(pass.tier)")
-                    .font(.system(size: 13, weight: .regular, design: .monospaced))
+                    .font(.brand(size: 13, weight: .regular, design: .monospaced))
                     .foregroundStyle(Color.rvTextMuted)
             }
 
@@ -193,7 +193,7 @@ struct ProfileView: View {
             // Show the ticket QR to be scanned at the door.
             Button { ticket = pass } label: {
                 Image(systemName: "qrcode")
-                    .font(.system(size: 22, weight: .medium))
+                    .font(.brand(size: 22, weight: .medium))
                     .foregroundStyle(Color.rvText)
                     .frame(width: 44, height: 44)
             }
@@ -213,18 +213,18 @@ struct ProfileView: View {
         Button { showHostRave = true } label: {
             HStack(alignment: .center, spacing: 14) {
                 Image(systemName: "music.mic.circle.fill")
-                    .font(.system(size: 28, weight: .medium))
+                    .font(.brand(size: 28, weight: .medium))
                     .foregroundStyle(Color.rvRed)
                     .frame(width: 88, height: 88)
                     .background(Color.rvRed.opacity(0.14), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 5) {
                     Text("HOST A RAVE")
-                        .font(.system(size: 17, weight: .heavy, design: .monospaced))
+                        .font(.brand(size: 17, weight: .heavy, design: .monospaced))
                         .tracking(0.8)
                         .foregroundStyle(Color.rvText)
                     Text(model.profile?.isHostingRave == true ? "Your rave is live in Party." : "Share a party with the Raverse community.")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.brand(size: 12, weight: .medium))
                         .foregroundStyle(Color.rvTextMuted)
                         .multilineTextAlignment(.leading)
                 }
@@ -232,7 +232,7 @@ struct ProfileView: View {
                 Spacer(minLength: 0)
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.brand(size: 14, weight: .bold))
                     .foregroundStyle(Color.rvTextMuted)
             }
             .padding(16)
@@ -254,7 +254,7 @@ struct ProfileView: View {
 
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 18, weight: .heavy))
+            .font(.brand(size: 18, weight: .heavy))
             .foregroundStyle(Color.rvText)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -275,7 +275,7 @@ struct ProfileView: View {
         HStack(alignment: .center, spacing: 14) {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Hey\(firstName.map { ", \($0)" } ?? "")!")
-                    .font(.system(size: 26, weight: .heavy))
+                    .font(.brand(size: 26, weight: .heavy))
                     .foregroundStyle(Color.rvText)
 
                 Button {
@@ -283,9 +283,9 @@ struct ProfileView: View {
                 } label: {
                     HStack(spacing: 3) {
                         Text("Edit Profile")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.brand(size: 13, weight: .semibold))
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.brand(size: 10, weight: .bold))
                     }
                     .foregroundStyle(Color.rvRed)
                 }
@@ -310,7 +310,7 @@ struct ProfileView: View {
                     .scaledToFill()
             } else {
                 Image(systemName: "person.fill")
-                    .font(.system(size: 22, weight: .semibold))
+                    .font(.brand(size: 22, weight: .semibold))
                     .foregroundStyle(Color.rvTextMuted)
             }
         }
@@ -338,25 +338,25 @@ struct ProfileView: View {
         } label: {
             HStack(spacing: 14) {
                 Image(systemName: hasContact ? "envelope.fill" : "envelope.badge")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.brand(size: 18, weight: .semibold))
                     .foregroundStyle(Color.rvRed)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(hasContact ? (email.isEmpty ? phone : email) : "Get tickets on email!")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.brand(size: 15, weight: .bold))
                         .foregroundStyle(Color.rvText)
                         .lineLimit(1)
                     Text(hasContact
                          ? (!email.isEmpty && !phone.isEmpty ? phone : "Tap to edit your contact details")
                          : "Add your email address")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.brand(size: 12, weight: .medium))
                         .foregroundStyle(Color.rvTextMuted)
                 }
 
                 Spacer()
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.brand(size: 13, weight: .semibold))
                     .foregroundStyle(Color.rvTextMuted)
             }
             .padding(16)
@@ -398,7 +398,7 @@ struct ProfileView: View {
             Task { await auth.signOut() }
         } label: {
             Text("Sign out")
-                .font(.system(size: 15, weight: .bold))
+                .font(.brand(size: 15, weight: .bold))
                 .foregroundStyle(Color.rvRed)
                 .frame(maxWidth: .infinity)
                 .frame(height: 52)
@@ -432,17 +432,17 @@ private struct MenuRow: View {
         } label: {
             HStack(spacing: 14) {
                 Image(systemName: item.icon)
-                    .font(.system(size: 18, weight: .medium))
+                    .font(.brand(size: 18, weight: .medium))
                     .foregroundStyle(Color.rvText)
                     .frame(width: 26)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.brand(size: 15, weight: .semibold))
                         .foregroundStyle(Color.rvText)
                     if let subtitle = item.subtitle {
                         Text(subtitle)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.brand(size: 12, weight: .medium))
                             .foregroundStyle(Color.rvTextMuted)
                     }
                 }
@@ -451,7 +451,7 @@ private struct MenuRow: View {
 
                 if let badge = item.badge {
                     Text(badge)
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.brand(size: 10, weight: .bold))
                         .foregroundStyle(Color.rvRed)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
@@ -459,7 +459,7 @@ private struct MenuRow: View {
                 }
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.brand(size: 13, weight: .semibold))
                     .foregroundStyle(Color.rvTextMuted)
             }
             .padding(.horizontal, 16)
@@ -494,7 +494,7 @@ private struct SettingsCard: View {
 
                 if model.ghostMode {
                     Text("YOU ARE INVISIBLE ON PARTNER RIGHT NOW")
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .font(.brand(size: 11, weight: .semibold, design: .monospaced))
                         .tracking(1)
                         .foregroundStyle(Color.rvRed)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -538,23 +538,23 @@ private struct SettingsCard: View {
             } label: {
                 HStack(spacing: 14) {
                     Image(systemName: icon)
-                        .font(.system(size: 18, weight: .medium))
+                        .font(.brand(size: 18, weight: .medium))
                         .foregroundStyle(Color.rvText)
                         .frame(width: 26)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title)
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.brand(size: 15, weight: .semibold))
                             .foregroundStyle(Color.rvText)
                         Text(subtitle)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.brand(size: 12, weight: .medium))
                             .foregroundStyle(Color.rvTextMuted)
                     }
 
                     Spacer()
 
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.brand(size: 13, weight: .bold))
                         .foregroundStyle(Color.rvTextMuted)
                         .rotationEffect(.degrees(isOpen.wrappedValue ? 180 : 0))
                 }
@@ -578,10 +578,10 @@ private struct SettingsCard: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.brand(size: 15, weight: .semibold))
                     .foregroundStyle(Color.rvText)
                 Text(subtitle)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.brand(size: 12, weight: .medium))
                     .foregroundStyle(Color.rvTextMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -612,10 +612,10 @@ private struct TicketQRView: View {
 
                 VStack(spacing: 4) {
                     Text(pass.eventName)
-                        .font(.system(size: 22, weight: .heavy))
+                        .font(.brand(size: 22, weight: .heavy))
                         .foregroundStyle(Color.rvText)
                     Text("\(pass.dateText) · \(pass.tier)")
-                        .font(.system(size: 14, weight: .regular, design: .monospaced))
+                        .font(.brand(size: 14, weight: .regular, design: .monospaced))
                         .foregroundStyle(Color.rvTextMuted)
                 }
 
@@ -628,12 +628,12 @@ private struct TicketQRView: View {
                     .background(Color.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
 
                 Text(pass.code)
-                    .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                    .font(.brand(size: 15, weight: .semibold, design: .monospaced))
                     .tracking(2)
                     .foregroundStyle(Color.rvText)
 
                 Text("Show this at the door to be scanned")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.brand(size: 13, weight: .medium))
                     .foregroundStyle(Color.rvTextMuted)
 
                 Spacer()

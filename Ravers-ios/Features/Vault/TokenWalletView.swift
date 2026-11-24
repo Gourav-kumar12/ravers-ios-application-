@@ -154,7 +154,7 @@ private struct TokenWalletContentView: View {
                         VStack(alignment: .leading, spacing: 7) {
                             Text("DEMO WALLET · LOCAL TEST").font(.rvMono(11)).tracking(0.8).foregroundStyle(Color.orange)
                             Text("200 test tokens to try sharing. Both phones must use Demo mode. These credits have no real value and do not change Supabase balances.")
-                                .font(.footnote).foregroundStyle(Color.rvTextMuted)
+                                .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
                         }
                         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 14))
@@ -169,12 +169,12 @@ private struct TokenWalletContentView: View {
                     HStack(spacing: 12) {
                         Button { recipient = nil; showScanner = true } label: {
                             Label("Scan & Pay", systemImage: "qrcode.viewfinder")
-                                .font(.system(size: 15, weight: .bold)).frame(maxWidth: .infinity).frame(height: 54)
+                                .font(.brand(size: 15, weight: .bold)).frame(maxWidth: .infinity).frame(height: 54)
                                 .foregroundStyle(Color.rvText).background(Color.rvRedDeep, in: RoundedRectangle(cornerRadius: 16))
                         }.accessibilityIdentifier("tokenScanPay")
                         Button { showReceive = true } label: {
                             Label("Receive", systemImage: "qrcode")
-                                .font(.system(size: 15, weight: .bold)).frame(maxWidth: .infinity).frame(height: 54)
+                                .font(.brand(size: 15, weight: .bold)).frame(maxWidth: .infinity).frame(height: 54)
                                 .foregroundStyle(Color.rvText).background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 16))
                                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.rvBorder))
                         }.accessibilityIdentifier("tokenReceive")
@@ -184,7 +184,7 @@ private struct TokenWalletContentView: View {
                     if store.isLoading { ProgressView("Syncing tokens…").tint(.rvRed).foregroundStyle(Color.rvTextMuted) }
                     if let error = store.errorMessage {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text(error).font(.footnote).foregroundStyle(Color.rvTextMuted)
+                            Text(error).font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
                             Button("Retry wallet sync") { Task { await store.load() } }.foregroundStyle(Color.rvRed)
                         }
                     }
@@ -192,7 +192,7 @@ private struct TokenWalletContentView: View {
                         Text("EVENT WALLETS").font(.rvMono(12)).tracking(1).foregroundStyle(Color.rvTextMuted)
                         if store.wallets.isEmpty {
                             VStack(alignment: .leading, spacing: 9) {
-                                Text("No event tokens yet").font(.headline).foregroundStyle(Color.rvText)
+                                Text("No event tokens yet").font(.brand(.headline)).foregroundStyle(Color.rvText)
                                 Text("Tokens appear after an eligible event ticket's payment is confirmed. Each event has its own balance and expiry.")
                                     .font(.rvBody(14)).foregroundStyle(Color.rvTextMuted)
                             }.padding(.vertical, 14)
@@ -201,9 +201,9 @@ private struct TokenWalletContentView: View {
                             VStack(alignment: .leading, spacing: 14) {
                                 HStack(alignment: .top) {
                                     VStack(alignment: .leading, spacing: 5) {
-                                        Text(wallet.event_name).font(.system(size: 18, weight: .bold)).foregroundStyle(Color.rvText)
+                                        Text(wallet.event_name).font(.brand(size: 18, weight: .bold)).foregroundStyle(Color.rvText)
                                         Text(wallet.kind == "demo" ? "Demo credits" : wallet.kind == "ticket" ? "Ticket tokens" : "Received tokens · this event only")
-                                            .font(.footnote).foregroundStyle(Color.rvTextMuted)
+                                            .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
                                     }
                                     Spacer()
                                     if wallet.expires_at <= .now { Text("EXPIRED").font(.rvMono(10)).foregroundStyle(Color.rvRed) }
@@ -214,10 +214,10 @@ private struct TokenWalletContentView: View {
                                     walletValue("Ready offline", amount: store.offlineAvailable(walletID: wallet.id))
                                 }
                                 Text("Expires \(wallet.expires_at.formatted(date: .abbreviated, time: .shortened))")
-                                    .font(.footnote).foregroundStyle(Color.rvTextMuted)
+                                    .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
                                 if wallet.available() > 0 {
                                     Button("Prepare offline tokens") { preparingWallet = wallet }
-                                        .font(.subheadline.bold()).foregroundStyle(Color.rvRed)
+                                        .font(.brand(.subheadline).bold()).foregroundStyle(Color.rvRed)
                                         .disabled(store.isLoading || store.isPreparing)
                                 }
                             }
@@ -227,7 +227,7 @@ private struct TokenWalletContentView: View {
                     }
                     history
                     Text("Offline receipts stay pending until verified. Pending incoming tokens cannot be spent. Keep both apps open during nearby transfers.")
-                        .font(.footnote).foregroundStyle(Color.rvTextMuted)
+                        .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
                 }.padding(20).frame(maxWidth: 440)
             }
         }
@@ -270,8 +270,8 @@ private struct TokenWalletContentView: View {
 
     private func walletValue(_ label: String, amount: Int) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(amount.formatted()).font(.system(size: 24, weight: .bold)).foregroundStyle(Color.rvText)
-            Text(label).font(.footnote).foregroundStyle(Color.rvTextMuted)
+            Text(amount.formatted()).font(.brand(size: 24, weight: .bold)).foregroundStyle(Color.rvText)
+            Text(label).font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
         }
     }
     private var history: some View {
@@ -305,13 +305,13 @@ private struct TokenHistoryRow: View {
             Image(systemName: outgoing ? "arrow.up.right" : "arrow.down.left")
                 .foregroundStyle(Color.rvRed).frame(width: 36, height: 36).background(Color.rvSurface, in: Circle())
             VStack(alignment: .leading, spacing: 4) {
-                Text(outgoing ? "Sent tokens" : "Received tokens").font(.subheadline.bold()).foregroundStyle(Color.rvText)
+                Text(outgoing ? "Sent tokens" : "Received tokens").font(.brand(.subheadline).bold()).foregroundStyle(Color.rvText)
                 Text(status == "confirmed" ? "Confirmed" : status == "rejected" ? "Rejected" : status == "prepared" ? "Delivery unconfirmed" : "Pending verification")
-                    .font(.footnote).foregroundStyle(Color.rvTextMuted)
-                Text(date.formatted(date: .abbreviated, time: .shortened)).font(.caption2).foregroundStyle(Color.rvTextMuted)
+                    .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
+                Text(date.formatted(date: .abbreviated, time: .shortened)).font(.brand(.caption2)).foregroundStyle(Color.rvTextMuted)
             }
             Spacer()
-            Text("\(outgoing ? "−" : "+")\(amount)").font(.headline).foregroundStyle(Color.rvText)
+            Text("\(outgoing ? "−" : "+")\(amount)").font(.brand(.headline)).foregroundStyle(Color.rvText)
         }
     }
 }

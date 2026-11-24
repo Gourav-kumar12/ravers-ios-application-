@@ -7,7 +7,7 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 20) {
             Text("Raverse")
-                .font(.largeTitle)
+                .font(.brand(.largeTitle))
 
             Button {
                 testConnection()
@@ -22,7 +22,7 @@ struct ContentView: View {
 
             if let connectionMessage {
                 Text(connectionMessage)
-                    .font(.callout)
+                    .font(.brand(.callout))
                     .multilineTextAlignment(.center)
                     .foregroundStyle(resultColor)
                     .accessibilityIdentifier("supabaseConnectionResult")

@@ -42,14 +42,14 @@ struct VaultView: View {
                     if vault.isLoading { ProgressView().tint(.rvRed) }
                     if selectedTab == .orders && vault.isShowingSavedOrders {
                         Text("Showing saved orders. Refreshing when connected.")
-                            .font(.footnote).foregroundStyle(Color.rvTextMuted)
+                            .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
                     }
                     if selectedTab == .passes && vault.isShowingSavedTickets {
                         Text("Showing saved bookings. Refreshing when connected.")
-                            .font(.footnote).foregroundStyle(Color.rvTextMuted)
+                            .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
                     }
                     if let error = vault.loadError {
-                        Text(error).font(.subheadline).foregroundStyle(Color.rvTextMuted)
+                        Text(error).font(.brand(.subheadline)).foregroundStyle(Color.rvTextMuted)
                         Button("Retry loading Vault") { Task { await vault.load() } }
                     }
                     content
@@ -87,10 +87,10 @@ struct VaultView: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("VAULT")
-                    .font(.system(size: 34, weight: .heavy))
+                    .font(.brand(size: 34, weight: .heavy))
                     .foregroundStyle(.white)
                 Text("Everything you hold with us.")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.brand(size: 12, weight: .medium))
                     .foregroundStyle(Color.rvTextMuted)
             }
 
@@ -118,7 +118,7 @@ struct VaultView: View {
                     .frame(width: 1, height: 26)
 
                 Text("RAVERS")
-                    .font(.system(size: 12, weight: .light))
+                    .font(.brand(size: 12, weight: .light))
                     .tracking(1)
                     .foregroundStyle(Color.rvText)
             }
@@ -163,7 +163,7 @@ struct VaultView: View {
                     withAnimation(.easeInOut(duration: 0.2)) { selectedTab = tab }
                 } label: {
                     Text(tab.rawValue)
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.brand(size: 12, weight: .bold))
                         .tracking(0.5)
                         .foregroundStyle(selected ? .white : Color.rvTextMuted)
                         .frame(maxWidth: .infinity)
@@ -266,11 +266,11 @@ struct VaultView: View {
 
             HStack {
                 Text("TOTAL")
-                    .font(.system(size: 14, weight: .heavy))
+                    .font(.brand(size: 14, weight: .heavy))
                     .foregroundStyle(.white)
                 Spacer()
                 Text(priceString(vault.goodsTotal))
-                    .font(.system(size: 16, weight: .heavy))
+                    .font(.brand(size: 16, weight: .heavy))
                     .foregroundStyle(.white)
             }
 
@@ -278,7 +278,7 @@ struct VaultView: View {
                 checkout = VaultCheckout(items: vault.items)
             } label: {
                 Text("CHECKOUT")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.brand(size: 14, weight: .bold))
                     .tracking(1.0)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
@@ -298,11 +298,11 @@ struct VaultView: View {
     private func summaryRow(label: String, value: String) -> some View {
         HStack {
             Text(label)
-                .font(.system(size: 13, weight: .medium))
+                .font(.brand(size: 13, weight: .medium))
                 .foregroundStyle(Color.rvTextMuted)
             Spacer()
             Text(value)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.brand(size: 13, weight: .semibold))
                 .foregroundStyle(Color.rvText)
         }
     }
@@ -312,10 +312,10 @@ struct VaultView: View {
     private func emptyState(icon: String, message: String) -> some View {
         VStack(spacing: 14) {
             Image(systemName: icon)
-                .font(.system(size: 34, weight: .light))
+                .font(.brand(size: 34, weight: .light))
                 .foregroundStyle(Color.rvTextMuted)
             Text(message)
-                .font(.system(size: 13, weight: .medium))
+                .font(.brand(size: 13, weight: .medium))
                 .foregroundStyle(Color.rvTextMuted)
         }
         .frame(maxWidth: .infinity)
@@ -350,18 +350,18 @@ private struct VaultItemCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(item.product.name)
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.brand(size: 14, weight: .bold))
                         .foregroundStyle(Color.rvText)
                         .lineLimit(1)
 
                     if let size = item.size {
                         Text("Size \(size)")
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.brand(size: 12, weight: .medium))
                             .foregroundStyle(Color.rvTextMuted)
                     }
 
                     Text("₹" + item.product.price.formatted(.number.grouping(.automatic)))
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.brand(size: 13, weight: .bold))
                         .foregroundStyle(.white)
                 }
 
@@ -370,7 +370,7 @@ private struct VaultItemCard: View {
                     Spacer()
                     Button(action: onRemove) {
                         Image(systemName: "trash")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.brand(size: 14, weight: .semibold))
                             .foregroundStyle(Color.rvTextMuted)
                             .frame(width: 34, height: 34)
                             .background(Color.white.opacity(0.04), in: Circle())
@@ -391,19 +391,19 @@ private struct VaultItemCard: View {
         HStack(spacing: 0) {
             Button(action: onDecrement) {
                 Image(systemName: "minus")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.brand(size: 13, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: 34, height: 34)
             }
 
             Text("\(item.quantity)")
-                .font(.system(size: 14, weight: .bold))
+                .font(.brand(size: 14, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(minWidth: 28)
 
             Button(action: onIncrement) {
                 Image(systemName: "plus")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.brand(size: 13, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: 34, height: 34)
             }
@@ -425,10 +425,10 @@ private struct OrderCard: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text("ORDER · " + String(order.id.suffix(8)).uppercased())
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .font(.brand(size: 11, weight: .bold, design: .monospaced))
                 Spacer()
                 Text(order.statusLabel.uppercased())
-                    .font(.system(size: 10, weight: .heavy))
+                    .font(.brand(size: 10, weight: .heavy))
                     .foregroundStyle(Color.rvRed)
             }
             ForEach(order.items) { item in
@@ -436,21 +436,21 @@ private struct OrderCard: View {
                     Image(item.product.imageName)
                         .resizable().scaledToFit().frame(width: 54, height: 64)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(item.product.name).font(.system(size: 14, weight: .bold))
+                        Text(item.product.name).font(.brand(size: 14, weight: .bold))
                         Text([item.size.map { "Size \($0)" }, "Qty \(item.quantity)"]
                             .compactMap { $0 }.joined(separator: " · "))
-                            .font(.system(size: 12)).foregroundStyle(Color.rvTextMuted)
+                            .font(.brand(size: 12)).foregroundStyle(Color.rvTextMuted)
                     }
                     Spacer()
-                    Text("₹" + item.total.formatted()).font(.system(size: 13, weight: .bold))
+                    Text("₹" + item.total.formatted()).font(.brand(size: 13, weight: .bold))
                 }
             }
             Divider().overlay(Color.rvBorder)
-            Text("Total ₹" + order.total.formatted()).font(.system(size: 14, weight: .bold))
+            Text("Total ₹" + order.total.formatted()).font(.brand(size: 14, weight: .bold))
             Text("\(order.address.name) · \(order.address.oneLine)")
-                .font(.system(size: 12)).foregroundStyle(Color.rvTextMuted)
+                .font(.brand(size: 12)).foregroundStyle(Color.rvTextMuted)
             Text("\(order.paymentLabel) · \(order.placedAt.formatted(date: .abbreviated, time: .shortened))")
-                .font(.system(size: 12)).foregroundStyle(Color.rvTextMuted)
+                .font(.brand(size: 12)).foregroundStyle(Color.rvTextMuted)
         }
         .foregroundStyle(Color.rvText)
         .padding(16)
@@ -465,35 +465,35 @@ private struct TicketCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label(ticket.event.name, systemImage: "ticket.fill")
-                .font(.system(size: 17, weight: .bold))
+                .font(.brand(size: 17, weight: .bold))
             Text("\(ticket.tier.name) · \(ticket.quantity) entry · ₹\(ticket.total.formatted())")
-                .font(.system(size: 13))
+                .font(.brand(size: 13))
             Text(ticket.event.date.formatted(date: .abbreviated, time: .shortened))
             Text("\(ticket.event.venue), \(ticket.event.city)")
             Text(ticket.statusLabel.uppercased())
-                .font(.system(size: 12, weight: .heavy)).foregroundStyle(Color.rvRed)
+                .font(.brand(size: 12, weight: .heavy)).foregroundStyle(Color.rvRed)
             if let method = ticket.paymentMethod {
                 Text("Payment preference: \(method == "card" ? "Card" : "UPI")")
-                    .font(.footnote).foregroundStyle(Color.rvTextMuted)
+                    .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
             }
             Text("Booking reference: \(ticket.id)")
-                .font(.system(size: 11, design: .monospaced))
+                .font(.brand(size: 11, design: .monospaced))
                 .foregroundStyle(Color.rvTextMuted)
                 .textSelection(.enabled)
             if ticket.isActive, let code = ticket.code {
-                Text(code).font(.system(size: 12, design: .monospaced)).textSelection(.enabled)
+                Text(code).font(.brand(size: 12, design: .monospaced)).textSelection(.enabled)
             }
             if ticket.grantsEventChat {
                 NavigationLink { EventChatView(event: ticket.event) } label: {
                     Label("Open event group", systemImage: "bubble.left.and.bubble.right.fill")
-                        .font(.subheadline.bold()).foregroundStyle(Color.rvRed)
+                        .font(.brand(.subheadline).bold()).foregroundStyle(Color.rvRed)
                 }
             } else if ticket.paymentStatus == "pending" {
                 Text("Event group opens after payment confirmation.")
-                    .font(.footnote).foregroundStyle(Color.rvTextMuted)
+                    .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
             }
         }
-        .font(.system(size: 12))
+        .font(.brand(size: 12))
         .foregroundStyle(Color.rvText)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)

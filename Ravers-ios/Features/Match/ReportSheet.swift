@@ -34,7 +34,7 @@ struct ReportSheet: View {
             Form {
                 Section {
                     Text("Our team reviews every report. \(name) will be blocked and won't see you again.")
-                        .font(.subheadline).foregroundStyle(Color.rvTextMuted)
+                        .font(.brand(.subheadline)).foregroundStyle(Color.rvTextMuted)
                 }
                 Section("Reason") {
                     Picker("Reason", selection: $reason) {

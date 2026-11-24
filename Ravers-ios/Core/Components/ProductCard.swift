@@ -26,16 +26,16 @@ struct ProductCard: View {
             }
 
             Text(product.name)
-                .font(.system(size: 15, weight: .bold))
+                .font(.brand(size: 15, weight: .bold))
                 .foregroundStyle(Color.rvText)
 
             HStack(spacing: 8) {
                 Text("₹\(product.price)")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.brand(size: 14, weight: .semibold))
                     .foregroundStyle(Color.rvText)
                 if let was = product.compareAtPrice {
                     Text("₹\(was)")
-                        .font(.system(size: 13))
+                        .font(.brand(size: 13))
                         .strikethrough()
                         .foregroundStyle(Color.rvTextMuted)
                 }

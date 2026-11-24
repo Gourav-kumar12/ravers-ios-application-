@@ -46,7 +46,7 @@ struct OTPTextField: View {
                             .frame(height: 60)
 
                         Text(character(at: index))
-                            .font(.title.bold())
+                            .font(.brand(.title).bold())
                             .foregroundColor(.white)
 
                     }

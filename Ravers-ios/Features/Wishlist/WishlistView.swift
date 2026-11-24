@@ -62,7 +62,7 @@ struct WishlistView: View {
         HStack {
             Button { dismiss() } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.brand(size: 16, weight: .bold))
                     .foregroundStyle(Color.rvText)
                     .frame(width: 40, height: 40)
                     .background(Color.rvSurface, in: Circle())
@@ -73,7 +73,7 @@ struct WishlistView: View {
             Spacer()
 
             Text("WISHLIST")
-                .font(.system(size: 16, weight: .heavy))
+                .font(.brand(size: 16, weight: .heavy))
                 .tracking(1)
                 .foregroundStyle(Color.rvText)
 
@@ -81,7 +81,7 @@ struct WishlistView: View {
 
             // Saved-count badge, balances the back button.
             Text("\(wishlist.count)")
-                .font(.system(size: 13, weight: .heavy, design: .monospaced))
+                .font(.brand(size: 13, weight: .heavy, design: .monospaced))
                 .foregroundStyle(Color.rvRed)
                 .frame(width: 40, height: 40)
         }
@@ -95,13 +95,13 @@ struct WishlistView: View {
         VStack(spacing: 14) {
             Spacer()
             Image(systemName: "heart")
-                .font(.system(size: 44, weight: .regular))
+                .font(.brand(size: 44, weight: .regular))
                 .foregroundStyle(Color.rvTextMuted)
             Text("Nothing saved yet")
-                .font(.system(size: 18, weight: .heavy))
+                .font(.brand(size: 18, weight: .heavy))
                 .foregroundStyle(Color.rvText)
             Text("Tap the heart on any drop to keep it here for later.")
-                .font(.system(size: 13, weight: .medium))
+                .font(.brand(size: 13, weight: .medium))
                 .foregroundStyle(Color.rvTextMuted)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 40)
@@ -136,7 +136,7 @@ private struct WishlistCard: View {
 
                 Button(action: onRemove) {
                     Image(systemName: "heart.fill")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.brand(size: 15, weight: .semibold))
                         .foregroundStyle(Color.rvRed)
                         .frame(width: 34, height: 34)
                         .background(.ultraThinMaterial, in: Circle())
@@ -147,12 +147,12 @@ private struct WishlistCard: View {
             }
 
             Text(product.name)
-                .font(.system(size: 13, weight: .bold))
+                .font(.brand(size: 13, weight: .bold))
                 .foregroundStyle(Color.rvText)
                 .lineLimit(1)
 
             Text("₹\(product.price)")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.brand(size: 12, weight: .semibold))
                 .foregroundStyle(.white)
         }
     }

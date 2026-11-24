@@ -12,22 +12,22 @@ struct ChatView: View {
         VStack(spacing: 0) {
             if raver.isDemo {
                 Text(store.samplesSavedToAccount ? "Sample connection. Messages are saved to your account." : "Sample connection. Messages stay on this device.")
-                    .font(.footnote).foregroundStyle(Color.rvTextMuted).padding(12)
+                    .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted).padding(12)
             }
             if let date = store.chatUnlockDate(for: raver) {
-                ChatUnlockLabel(date: date).font(.footnote.bold()).foregroundStyle(Color.rvRed).padding(12)
+                ChatUnlockLabel(date: date).font(.brand(.footnote).bold()).foregroundStyle(Color.rvRed).padding(12)
             } else {
                 Text("This match is no longer available.").foregroundStyle(Color.rvTextMuted).padding()
             }
             if let error = store.errorMessage {
-                Text(error).font(.footnote).foregroundStyle(Color.rvTextMuted).padding(.horizontal)
+                Text(error).font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted).padding(.horizontal)
             }
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 12) {
                         if store.thread(for: raver).isEmpty {
                             Text("A new connection starts here. Chat opens 3 hours after matching.")
-                                .font(.subheadline).foregroundStyle(Color.rvTextMuted).padding(24)
+                                .font(.brand(.subheadline)).foregroundStyle(Color.rvTextMuted).padding(24)
                         }
                         ForEach(store.thread(for: raver)) { message in
                             SocialMessageBubble(text: message.text, isMine: message.isMine,
@@ -95,9 +95,9 @@ struct SocialMessageBubble: View {
         HStack {
             if isMine { Spacer(minLength: 36) }
             VStack(alignment: .leading, spacing: 5) {
-                if !isMine { Text(sender).font(.caption.bold()).foregroundStyle(Color.rvRed) }
-                Text(text).font(.body).textSelection(.enabled)
-                Text(sentAt, style: .time).font(.caption2).foregroundStyle(.secondary)
+                if !isMine { Text(sender).font(.brand(.caption).bold()).foregroundStyle(Color.rvRed) }
+                Text(text).font(.brand(.body)).textSelection(.enabled)
+                Text(sentAt, style: .time).font(.brand(.caption2)).foregroundStyle(.secondary)
             }
             .padding(13).foregroundStyle(Color.rvText)
             .background(isMine ? Color.rvRedDeep : Color.rvSurface, in: RoundedRectangle(cornerRadius: 16))
@@ -116,7 +116,7 @@ struct SocialChatComposer: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if draft.count > 2000 { Text("Messages can contain up to 2,000 characters.").font(.caption).foregroundStyle(Color.rvRed) }
+            if draft.count > 2000 { Text("Messages can contain up to 2,000 characters.").font(.brand(.caption)).foregroundStyle(Color.rvRed) }
             HStack(spacing: 12) {
                 TextField(enabled ? "Write a message…" : "Chat is locked", text: $draft, axis: .vertical)
                     .lineLimit(1...4).padding(13).foregroundStyle(Color.rvText)
@@ -124,7 +124,7 @@ struct SocialChatComposer: View {
                     .disabled(!enabled || isSending).accessibilityLabel("Message")
                 Button(action: onSend) {
                     if isSending { ProgressView().tint(.white).frame(width: 46, height: 46) }
-                    else { Image(systemName: "arrow.up").font(.headline).frame(width: 46, height: 46) }
+                    else { Image(systemName: "arrow.up").font(.brand(.headline)).frame(width: 46, height: 46) }
                 }
                 .foregroundStyle(.white).background(canSend ? Color.rvRed : Color.rvSurface, in: Circle())
                 .disabled(!canSend).accessibilityLabel("Send message")

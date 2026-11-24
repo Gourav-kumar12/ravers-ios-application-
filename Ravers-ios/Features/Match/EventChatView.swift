@@ -13,14 +13,14 @@ struct EventChatView: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 6) {
-                Text(event.name).font(.headline)
+                Text(event.name).font(.brand(.headline))
                 if let room = store.room {
                     Label("\(room.memberCount) ticket holders", systemImage: "ticket.fill")
-                        .font(.caption).foregroundStyle(Color.rvRed)
-                } else { Text("Only ticket holders for this event can join.").font(.caption).foregroundStyle(Color.rvTextMuted) }
+                        .font(.brand(.caption)).foregroundStyle(Color.rvRed)
+                } else { Text("Only ticket holders for this event can join.").font(.brand(.caption)).foregroundStyle(Color.rvTextMuted) }
             }.padding(14)
             if let error = store.errorMessage {
-                Text(error).font(.footnote).foregroundStyle(Color.rvTextMuted).padding(.horizontal)
+                Text(error).font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted).padding(.horizontal)
                 Button("Retry group access") { Task { await store.load() } }.padding(8)
             }
             if store.isLoading && store.room == nil { ProgressView().tint(.rvRed).padding() }

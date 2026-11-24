@@ -22,16 +22,16 @@ struct TokenReceiveView: View {
                             ShareLink(item: Image(uiImage: image), preview: SharePreview("Receive Ravers tokens", image: Image(uiImage: image))) {
                                 Label("Share my QR", systemImage: "square.and.arrow.up")
                             }.foregroundStyle(Color.rvText)
-                            ShareLink("Share Receive code", item: qr).font(.footnote).foregroundStyle(Color.rvTextMuted)
+                            ShareLink("Share Receive code", item: qr).font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
                         }
                         Text(receiveStatus).font(.rvBody(14)).foregroundStyle(Color.rvText).multilineTextAlignment(.center)
-                        if let error { Text(error).font(.footnote).foregroundStyle(Color.rvRed) }
+                        if let error { Text(error).font(.brand(.footnote)).foregroundStyle(Color.rvRed) }
                         if let id = transport.lastReceivedID {
                             NavigationLink("View received transfer") { TokenTransferReceiptView(transferID: id) }
                                 .buttonStyle(.borderedProminent).tint(.rvRedDeep)
                         }
                         Text("Your QR is saved in Ravers. Keep this screen open with Bluetooth on to receive nearby. Received tokens stay linked to their original event.")
-                            .font(.footnote).foregroundStyle(Color.rvTextMuted).multilineTextAlignment(.center)
+                            .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted).multilineTextAlignment(.center)
                     }.padding(24).frame(maxWidth: 440)
                 }
             }
@@ -70,11 +70,11 @@ struct TokenPrepareView: View {
                     Text("Available online: \(wallet.available()) tokens").foregroundStyle(Color.rvTextMuted)
                     TextField("Tokens to prepare", text: $amount).keyboardType(.numberPad)
                         .focused($amountFocused)
-                        .font(.system(size: 30, weight: .bold)).padding(18).background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 16))
+                        .font(.brand(size: 30, weight: .bold)).padding(18).background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 16))
                         .accessibilityIdentifier("tokenPrepareAmount")
                     Text("This moves tokens into a device-specific offline allowance. Unused funds stay reserved until its redemption period ends. They remain subject to event expiry.")
                         .font(.rvBody(14)).foregroundStyle(Color.rvTextMuted)
-                    if let error { Text(error).font(.footnote).foregroundStyle(Color.rvRed) }
+                    if let error { Text(error).font(.brand(.footnote)).foregroundStyle(Color.rvRed) }
                     Button {
                         Task {
                             do { try await store.prepareOffline(walletID: wallet.id, amountText: amount); dismiss() }
@@ -120,7 +120,7 @@ struct TokenSendView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("SEND TO").font(.rvMono(12)).tracking(1).foregroundStyle(Color.rvTextMuted)
                         Text(receiver?.display_name ?? "Receiver").font(.rvDisplay(28)).foregroundStyle(Color.rvText)
-                        Text("Verify this name with the person receiving.").font(.footnote).foregroundStyle(Color.rvTextMuted)
+                        Text("Verify this name with the person receiving.").font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
                     }
                     if activeWallets.isEmpty {
                         Text("You need an active event token wallet to send tokens.").foregroundStyle(Color.rvTextMuted)
@@ -129,20 +129,20 @@ struct TokenSendView: View {
                             ForEach(activeWallets) { wallet in Text("\(wallet.event_name) · \(wallet.kind == "demo" ? "Demo" : wallet.kind == "ticket" ? "Ticket" : "Received")").tag(wallet.id) }
                         }.tint(.rvText).pickerStyle(.menu).disabled(outgoingID != nil || submitting)
                         Text("Ready offline: \(store.offlineAvailable(walletID: walletID)) tokens")
-                            .font(.subheadline).foregroundStyle(Color.rvTextMuted)
+                            .font(.brand(.subheadline)).foregroundStyle(Color.rvTextMuted)
                         TextField("0", text: $amount).keyboardType(.numberPad)
                             .focused($amountFocused)
-                            .font(.system(size: 52, weight: .bold)).foregroundStyle(Color.rvText)
+                            .font(.brand(size: 52, weight: .bold)).foregroundStyle(Color.rvText)
                             .padding(20).background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 20))
                             .accessibilityLabel("Token amount").accessibilityIdentifier("tokenSendAmount")
                             .disabled(outgoingID != nil || submitting)
                         Text("Tokens, not rupees. This payment stays tied to the selected event. Keep the receiver's Receive screen open nearby.")
-                            .font(.footnote).foregroundStyle(Color.rvTextMuted)
+                            .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
                         if submitting { ProgressView(transport.status).tint(.rvRed).foregroundStyle(Color.rvTextMuted) }
-                        if let error { Text(error).font(.footnote).foregroundStyle(Color.rvRed) }
+                        if let error { Text(error).font(.brand(.footnote)).foregroundStyle(Color.rvRed) }
                         Button(action: send) {
                             Label(submitting ? "Sending…" : outgoingID == nil ? "Send tokens" : "Retry or view receipt", systemImage: "arrow.up.right")
-                                .font(.headline).frame(maxWidth: .infinity).frame(height: 56)
+                                .font(.brand(.headline)).frame(maxWidth: .infinity).frame(height: 56)
                                 .foregroundStyle(Color.rvText).background(Color.rvRedDeep, in: RoundedRectangle(cornerRadius: 16))
                         }.disabled(submitting || amount.isEmpty || walletID.isEmpty || store.isLoading)
                             .accessibilityIdentifier("tokenSendConfirm")
@@ -213,18 +213,18 @@ struct TokenTransferReceiptView: View {
                         Text("DEMO · LOCAL TEST ONLY").font(.rvMono(11)).foregroundStyle(Color.orange)
                     }
                     Image(systemName: confirmed ? "checkmark.circle.fill" : rejected ? "xmark.circle.fill" : "clock.fill")
-                        .font(.system(size: 82, weight: .medium))
+                        .font(.brand(size: 82, weight: .medium))
                         .foregroundStyle(confirmed ? Color.green : rejected ? Color.rvRed : Color.orange)
                         .padding(.top, 36)
                     Text(title).font(.rvDisplay(28)).foregroundStyle(Color.rvText).multilineTextAlignment(.center)
                     if let payment, let entry {
-                        Text("\(payment.amount.formatted()) tokens").font(.system(size: 38, weight: .bold)).foregroundStyle(Color.rvText)
+                        Text("\(payment.amount.formatted()) tokens").font(.brand(size: 38, weight: .bold)).foregroundStyle(Color.rvText)
                         let outgoing = payment.sender_id == store.userID
                         let person = try? (outgoing ? entry.packet.recipient : entry.packet.sender).value(TokenIdentity.self)
                         Text("\(outgoing ? "To" : "From") \(person?.display_name ?? "Ravers member")")
-                            .font(.headline).foregroundStyle(Color.rvText)
+                            .font(.brand(.headline)).foregroundStyle(Color.rvText)
                         Text(store.wallets.first(where: { $0.event_id == payment.event_id })?.event_name ?? payment.event_id)
-                            .font(.subheadline).foregroundStyle(Color.rvTextMuted)
+                            .font(.brand(.subheadline)).foregroundStyle(Color.rvTextMuted)
                         Text(confirmed ? (store.isDemo ? "The signed demo exchange was saved locally. No Supabase payment or real balance changed."
                                           : "Verified and saved. Both wallets reflect this transfer after syncing.")
                              : rejected ? (entry.reason ?? "This offline transfer couldn't be settled.")
@@ -233,14 +233,14 @@ struct TokenTransferReceiptView: View {
                             .font(.rvBody(15)).foregroundStyle(Color.rvTextMuted).multilineTextAlignment(.center)
                         VStack(spacing: 8) {
                             Text("TRANSFER REFERENCE").font(.rvMono(10)).tracking(1)
-                            Text(transferID).font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
-                            Text(entry.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.footnote)
+                            Text(transferID).font(.brand(size: 11, design: .monospaced)).textSelection(.enabled)
+                            Text(entry.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.brand(.footnote))
                         }.foregroundStyle(Color.rvTextMuted).padding(.top, 12)
                     }
                     if !confirmed && !rejected {
                         Button("Check status") { Task { await store.load() } }
                             .buttonStyle(.borderedProminent).tint(.rvRedDeep).disabled(store.isLoading)
-                        if let error = store.errorMessage { Text(error).font(.footnote).foregroundStyle(Color.rvTextMuted).multilineTextAlignment(.center) }
+                        if let error = store.errorMessage { Text(error).font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted).multilineTextAlignment(.center) }
                     }
                 }.padding(24).frame(maxWidth: 440)
             }

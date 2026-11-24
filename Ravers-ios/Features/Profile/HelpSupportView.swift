@@ -34,7 +34,7 @@ struct HelpSupportView: View {
         HStack {
             Button { dismiss() } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.brand(size: 16, weight: .bold))
                     .foregroundStyle(Color.rvText)
                     .frame(width: 40, height: 40)
                     .background(Color.rvSurface, in: Circle())
@@ -45,7 +45,7 @@ struct HelpSupportView: View {
             Spacer()
 
             Text("Help & Support")
-                .font(.system(size: 16, weight: .heavy))
+                .font(.brand(size: 16, weight: .heavy))
                 .foregroundStyle(Color.rvText)
 
             Spacer()
@@ -60,10 +60,10 @@ struct HelpSupportView: View {
     private var intro: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("We've got you.")
-                .font(.system(size: 24, weight: .heavy))
+                .font(.brand(size: 24, weight: .heavy))
                 .foregroundStyle(Color.rvText)
             Text("Trouble with a pass, an order or your account? Reach the crew below or scan the common questions — most answers are a tap away.")
-                .font(.system(size: 14, weight: .regular))
+                .font(.brand(size: 14, weight: .regular))
                 .foregroundStyle(Color.rvTextMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -99,23 +99,23 @@ struct HelpSupportView: View {
         } label: {
             HStack(spacing: 14) {
                 Image(systemName: icon)
-                    .font(.system(size: 18, weight: .medium))
+                    .font(.brand(size: 18, weight: .medium))
                     .foregroundStyle(Color.rvRed)
                     .frame(width: 26)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.brand(size: 15, weight: .semibold))
                         .foregroundStyle(Color.rvText)
                     Text(subtitle)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.brand(size: 12, weight: .medium))
                         .foregroundStyle(Color.rvTextMuted)
                 }
 
                 Spacer()
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.brand(size: 13, weight: .semibold))
                     .foregroundStyle(Color.rvTextMuted)
             }
             .padding(.horizontal, 16)
@@ -174,7 +174,7 @@ struct HelpSupportView: View {
             )
 
             Text("THE RAVERS · v1.0 · Made for the night")
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .font(.brand(size: 11, weight: .semibold, design: .monospaced))
                 .tracking(1)
                 .foregroundStyle(Color.rvTextMuted)
                 .frame(maxWidth: .infinity, alignment: .center)
@@ -195,12 +195,12 @@ struct HelpSupportView: View {
             } label: {
                 HStack(spacing: 14) {
                     Text(title)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.brand(size: 15, weight: .semibold))
                         .foregroundStyle(Color.rvText)
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 12)
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.brand(size: 13, weight: .bold))
                         .foregroundStyle(Color.rvTextMuted)
                         .rotationEffect(.degrees(isOpen ? 180 : 0))
                 }
@@ -212,7 +212,7 @@ struct HelpSupportView: View {
 
             if isOpen {
                 Text(text)
-                    .font(.system(size: 13, weight: .regular))
+                    .font(.brand(size: 13, weight: .regular))
                     .foregroundStyle(Color.rvTextMuted)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -224,7 +224,7 @@ struct HelpSupportView: View {
 
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 13, weight: .heavy, design: .monospaced))
+            .font(.brand(size: 13, weight: .heavy, design: .monospaced))
             .tracking(1.5)
             .foregroundStyle(Color.rvTextMuted)
             .frame(maxWidth: .infinity, alignment: .leading)

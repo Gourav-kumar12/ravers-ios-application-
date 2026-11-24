@@ -48,7 +48,7 @@ struct HostRaveView: View {
         HStack {
             Button { dismiss() } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.brand(size: 16, weight: .bold))
                     .foregroundStyle(Color.rvText)
                     .frame(width: 40, height: 40)
                     .background(Color.rvSurface, in: Circle())
@@ -59,7 +59,7 @@ struct HostRaveView: View {
             Spacer()
 
             Text("HOST A RAVE")
-                .font(.system(size: 16, weight: .heavy))
+                .font(.brand(size: 16, weight: .heavy))
                 .tracking(0.8)
                 .foregroundStyle(Color.rvText)
 
@@ -71,13 +71,13 @@ struct HostRaveView: View {
     private var introCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: "sparkles")
-                .font(.system(size: 25, weight: .semibold))
+                .font(.brand(size: 25, weight: .semibold))
                 .foregroundStyle(Color.rvRed)
             Text("Bring your crowd together.")
-                .font(.system(size: 22, weight: .heavy))
+                .font(.brand(size: 22, weight: .heavy))
                 .foregroundStyle(Color.rvText)
             Text("Publish your party details for ravers to discover in the Party tab.")
-                .font(.system(size: 13, weight: .medium))
+                .font(.brand(size: 13, weight: .medium))
                 .foregroundStyle(Color.rvTextMuted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -106,7 +106,7 @@ struct HostRaveView: View {
             VStack(alignment: .leading, spacing: 7) {
                 label("ABOUT THE RAVE")
                 TextField("Tell ravers what to expect", text: $details, axis: .vertical)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.brand(size: 15, weight: .medium))
                     .foregroundStyle(Color.rvText)
                     .lineLimit(3...6)
                     .padding(14)
@@ -119,7 +119,7 @@ struct HostRaveView: View {
     private var publishButton: some View {
         Button { Task { await save() } } label: {
             Text(model.isSaving ? "SAVING…" : "PUBLISH RAVE")
-                .font(.system(size: 14, weight: .bold))
+                .font(.brand(size: 14, weight: .bold))
                 .tracking(0.8)
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
@@ -138,7 +138,7 @@ struct HostRaveView: View {
 
     private func label(_ value: String) -> some View {
         Text(value)
-            .font(.system(size: 11, weight: .bold))
+            .font(.brand(size: 11, weight: .bold))
             .foregroundStyle(Color.rvTextMuted)
     }
 
@@ -146,7 +146,7 @@ struct HostRaveView: View {
         VStack(alignment: .leading, spacing: 7) {
             label(title)
             TextField(placeholder, text: text)
-                .font(.system(size: 15, weight: .medium))
+                .font(.brand(size: 15, weight: .medium))
                 .foregroundStyle(Color.rvText)
                 .padding(.horizontal, 14)
                 .frame(height: 50)

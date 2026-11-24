@@ -67,7 +67,7 @@ struct EventCard: View {
     private var topRow: some View {
         HStack(alignment: .top) {
             Text(dateBadge)
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .font(.brand(size: 11, weight: .bold, design: .monospaced))
                 .tracking(1.0)
                 .foregroundStyle(Color.rvText)
                 .padding(.horizontal, 11)
@@ -79,7 +79,7 @@ struct EventCard: View {
 
             Button(action: onSave) {
                 Image(systemName: isSaved ? "bookmark.fill" : "bookmark")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.brand(size: 14, weight: .semibold))
                     .foregroundStyle(isSaved ? Color.rvRed : Color.rvText)
                     .frame(width: 36, height: 36)
                     .background(.black.opacity(0.45), in: Circle())
@@ -95,18 +95,18 @@ struct EventCard: View {
     private var details: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(event.name)
-                .font(.system(size: 26, weight: .black))
+                .font(.brand(size: 26, weight: .black))
                 .foregroundStyle(Color.rvText)
 
             Text(subtitle)
-                .font(.system(size: 12, weight: .medium))
+                .font(.brand(size: 12, weight: .medium))
                 .foregroundStyle(Color.rvTextMuted)
                 .lineLimit(1)
 
             HStack(spacing: 8) {
                 ForEach(event.genres, id: \.self) { genre in
                     Text(genre)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.brand(size: 11, weight: .semibold))
                         .foregroundStyle(Color.rvText)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
@@ -116,7 +116,7 @@ struct EventCard: View {
                 Spacer()
 
                 Text("from ₹\(event.fromPrice)")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.brand(size: 14, weight: .bold))
                     .foregroundStyle(Color.rvText)
             }
         }

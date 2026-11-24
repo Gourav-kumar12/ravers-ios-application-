@@ -84,14 +84,14 @@ struct HomeView: View {
     private var sectionHeader: some View {
         HStack(alignment: .center) {
             Text("CATEGORY")
-                .font(.system(size: 15, weight: .heavy, design: .default))
+                .font(.brand(size: 15, weight: .heavy, design: .default))
                 .tracking(1.4)
                 .foregroundStyle(.white)
             
             Spacer()
             
             Text(model.selectedCategory == "ALL" ? "ALL ITEMS" : model.selectedCategory)
-                .font(.system(size: 11, weight: .semibold, design: .default))
+                .font(.brand(size: 11, weight: .semibold, design: .default))
                 .foregroundStyle(Color.rvText.opacity(0.75))
                 .tracking(1.2)
         }
@@ -117,12 +117,12 @@ struct HomeView: View {
                 } label: {
                     ZStack(alignment: .topTrailing) {
                         Image(systemName: wishlist.count > 0 ? "heart.fill" : "heart")
-                            .font(.system(size: 26, weight: .regular))
+                            .font(.brand(size: 26, weight: .regular))
                             .foregroundStyle(wishlist.count > 0 ? Color.rvRed : .white)
 
                         if wishlist.count > 0 {
                             Text("\(wishlist.count)")
-                                .font(.system(size: 10, weight: .heavy))
+                                .font(.brand(size: 10, weight: .heavy))
                                 .foregroundStyle(.white)
                                 .frame(minWidth: 16, minHeight: 16)
                                 .background(Color.rvRed, in: Circle())
@@ -134,7 +134,7 @@ struct HomeView: View {
                 .buttonStyle(.plain)
 
                 Image(systemName: "bag")
-                    .font(.system(size: 24, weight: .regular))
+                    .font(.brand(size: 24, weight: .regular))
                     .foregroundStyle(.white)
             }
             .frame(height: 40)
@@ -151,7 +151,7 @@ private struct CategoryButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 22, weight: .semibold))
+                .font(.brand(size: 22, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 40, height: 40)
                 .padding(12)
@@ -174,7 +174,7 @@ private struct SectionLabel: View {
     
     var body: some View {
         Text(title)
-            .font(.system(size: 14, weight: .semibold, design: .default))
+            .font(.brand(size: 14, weight: .semibold, design: .default))
             .tracking(1.2)
             .foregroundStyle(Color.rvText.opacity(0.9))
             .padding(.horizontal, 4)
@@ -271,7 +271,7 @@ struct HeroProductCard: View {
                         
                         Text(product.name)
                             .font(
-                                .system(
+                                .brand(
                                     size: 26,
                                     weight: .heavy
                                 )
@@ -284,7 +284,7 @@ struct HeroProductCard: View {
                         
                         Text(product.description ?? "")
                             .font(
-                                .system(
+                                .brand(
                                     size: 12,
                                     weight: .medium
                                 )
@@ -306,7 +306,7 @@ struct HeroProductCard: View {
                             
                             Text("SHOP NOW")
                                 .font(
-                                    .system(
+                                    .brand(
                                         size: 14,
                                         weight: .bold
                                     )
@@ -370,12 +370,12 @@ private struct CatalogCard: View {
             }
             
             Text(product.name)
-                .font(.system(size: 13, weight: .bold))
+                .font(.brand(size: 13, weight: .bold))
                 .foregroundStyle(Color.rvText)
             
             HStack(spacing: 8) {
                 Text("₹\(product.price)")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.brand(size: 12, weight: .semibold))
                     .foregroundStyle(.white)
             }
         }

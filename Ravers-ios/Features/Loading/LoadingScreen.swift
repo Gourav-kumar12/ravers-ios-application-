@@ -31,7 +31,7 @@ struct LoadingScreen: View {
                 
                 VStack {
                     Image(systemName: "waveform")
-                        .font(.system(size: 60))
+                        .font(.brand(size: 60))
                     // make it big
                         .foregroundStyle(.white)
                     // visible on black (or .red for brand)

@@ -33,7 +33,7 @@ struct TokenScanSheet: View {
                         .clipShape(RoundedRectangle(cornerRadius: 24))
                         .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.rvRed, lineWidth: 2))
                         .accessibilityLabel("QR code camera scanner")
-                    if let error { Text(error).font(.footnote).foregroundStyle(Color.rvText).multilineTextAlignment(.center) }
+                    if let error { Text(error).font(.brand(.footnote)).foregroundStyle(Color.rvText).multilineTextAlignment(.center) }
                     if showPaste {
                         TextField(codePlaceholder, text: $pastedCode)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()

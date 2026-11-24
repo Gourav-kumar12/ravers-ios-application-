@@ -21,7 +21,7 @@ struct RaverPortrait: View {
             LinearGradient(colors: [Color.rvRedDeep, Color.rvSurface], startPoint: .topLeading, endPoint: .bottomTrailing)
             Image(systemName: "person.fill").resizable().scaledToFit().padding(36)
                 .foregroundStyle(Color.rvText.opacity(0.18))
-            Text(String(raver.name.prefix(1))).font(.system(size: 52, weight: .black)).foregroundStyle(Color.rvText)
+            Text(String(raver.name.prefix(1))).font(.brand(size: 52, weight: .black)).foregroundStyle(Color.rvText)
         }
     }
 }

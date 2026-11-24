@@ -28,7 +28,7 @@ struct PartnerView: View {
                         deck
                         Label {
                             Text("Real connections need two right swipes. Messages unlock 3 hours after a mutual match.".uppercased())
-                                .font(.system(size: 11, weight: .medium)).tracking(1.1)
+                                .font(.brand(size: 11, weight: .medium)).tracking(1.1)
                                 .foregroundStyle(Color.rvTextMuted)
                         } icon: {
                             Image(systemName: "lock.fill").foregroundStyle(Color.rvTextMuted)
@@ -64,7 +64,7 @@ struct PartnerView: View {
             NavigationLink { MatchesInboxView() } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "person.2.fill")
-                    Text("\(store.matches.count)").font(.system(size: 17, weight: .bold)).monospacedDigit()
+                    Text("\(store.matches.count)").font(.brand(size: 17, weight: .bold)).monospacedDigit()
                 }
                 .padding(.horizontal, 16).frame(minHeight: 44)
                 .glassEffect(.regular.interactive(), in: Capsule())
@@ -78,11 +78,11 @@ struct PartnerView: View {
     private var hero: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("FIND YOUR\nCREW")
-                .font(.system(size: 36, weight: .light)).tracking(4.3)
+                .font(.brand(size: 36, weight: .light)).tracking(4.3)
                 .lineSpacing(2)
                 .accessibilityAddTraits(.isHeader)
             Text("CONNECT  •  RAVE  •  REPEAT")
-                .font(.system(size: 12, weight: .medium)).tracking(3.4)
+                .font(.brand(size: 12, weight: .medium)).tracking(3.4)
                 .foregroundStyle(Color.rvTextMuted)
             LinearGradient(colors: [.rvRed, .rvRed.opacity(0)], startPoint: .leading, endPoint: .trailing)
                 .frame(width: 120, height: 2)
@@ -96,13 +96,13 @@ struct PartnerView: View {
         if !profile.isLoading && (profile.ghostMode || profile.profile?.displayName.isEmpty != false) {
             Button(action: goToProfile) {
                 HStack(spacing: 12) {
-                    Image(systemName: "person.crop.circle.badge.exclamationmark").font(.system(size: 22))
+                    Image(systemName: "person.crop.circle.badge.exclamationmark").font(.brand(size: 22))
                     Text("Complete your profile and turn off Ghost mode so other members can swipe on you.")
-                        .font(.system(size: 14)).multilineTextAlignment(.leading)
+                        .font(.brand(size: 14)).multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     HStack(spacing: 4) {
-                        Text("Update").font(.system(size: 14, weight: .semibold))
-                        Image(systemName: "arrow.up.right").font(.system(size: 12, weight: .bold))
+                        Text("Update").font(.brand(size: 14, weight: .semibold))
+                        Image(systemName: "arrow.up.right").font(.brand(size: 12, weight: .bold))
                     }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 12).frame(minHeight: 64)
@@ -112,27 +112,27 @@ struct PartnerView: View {
         }
         if let error = store.errorMessage {
             HStack {
-                Text(error).font(.footnote).foregroundStyle(Color.rvTextMuted)
+                Text(error).font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
                 Spacer()
-                Button("Retry") { Task { await store.load() } }.font(.footnote.bold())
+                Button("Retry") { Task { await store.load() } }.font(.brand(.footnote).bold())
             }
         }
         if let matched = store.lastMatch {
             Button { openChat = matched; store.lastMatch = nil } label: {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("You matched with \(matched.name)", systemImage: "sparkles").font(.headline)
-                    Text("Chat unlocks 3 hours after matching. View your connection.").font(.footnote)
+                    Label("You matched with \(matched.name)", systemImage: "sparkles").font(.brand(.headline))
+                    Text("Chat unlocks 3 hours after matching. View your connection.").font(.brand(.footnote))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(16)
                 .background(Color.rvRed.opacity(0.14), in: RoundedRectangle(cornerRadius: 20))
             }
             .buttonStyle(.plain)
         } else if let notice = store.notice {
-            Text(notice).font(.footnote).foregroundStyle(Color.rvTextMuted)
+            Text(notice).font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
         }
         if store.showingSamples {
             Label("Sample profiles until real ravers near you are discoverable.", systemImage: "sparkles")
-                .font(.footnote).foregroundStyle(Color.rvTextMuted)
+                .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
         }
     }
 
@@ -146,13 +146,13 @@ struct PartnerView: View {
                 .id(raver.id)
         } else {
             VStack(spacing: 12) {
-                Image(systemName: "waveform").font(.system(size: 34)).foregroundStyle(Color.rvRed)
-                Text("You're all caught up").font(.system(size: 22, weight: .light)).tracking(1.5)
+                Image(systemName: "waveform").font(.brand(size: 34)).foregroundStyle(Color.rvRed)
+                Text("You're all caught up").font(.brand(size: 22, weight: .light)).tracking(1.5)
                 Text("Check back for new ravers, or explore your matches.")
-                    .font(.system(size: 15)).foregroundStyle(Color.rvTextMuted).multilineTextAlignment(.center)
+                    .font(.brand(size: 15)).foregroundStyle(Color.rvTextMuted).multilineTextAlignment(.center)
                 if store.showingSamples || !MatchStore.sampleRavers.isEmpty {
                     Button("Try sample profiles again") { store.resetSamplePasses() }
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.brand(size: 15, weight: .semibold))
                         .padding(.horizontal, 18).frame(minHeight: 44)
                         .glassEffect(.regular.interactive(), in: Capsule())
                 }
@@ -237,13 +237,13 @@ private struct SwipeRaverCard: View {
             GlassEffectContainer {
                 HStack(spacing: 36) {
                     Button(action: onPass) {
-                        Image(systemName: "xmark").font(.system(size: 24, weight: .bold))
+                        Image(systemName: "xmark").font(.brand(size: 24, weight: .bold))
                             .frame(width: 64, height: 64)
                             .glassEffect(.regular.interactive(), in: Circle())
                     }
                     .accessibilityLabel("Pass \(raver.name)")
                     Button(action: onLike) {
-                        Image(systemName: "heart.fill").font(.system(size: 32, weight: .bold)).foregroundStyle(.white)
+                        Image(systemName: "heart.fill").font(.brand(size: 32, weight: .bold)).foregroundStyle(.white)
                             .frame(width: 84, height: 84)
                             .background(Circle().fill(RadialGradient(colors: [Color(red: 1, green: 0.25, blue: 0.33), .rvRedDeep],
                                                                      center: .center, startRadius: 0, endRadius: 46)))
@@ -270,24 +270,24 @@ private struct SwipeRaverCard: View {
                 }
                 Spacer()
                 if abs(dragX) > 30 {
-                    Text(dragX > 0 ? "LIKE" : "PASS").font(.system(size: 30, weight: .black)).tracking(4)
+                    Text(dragX > 0 ? "LIKE" : "PASS").font(.brand(size: 30, weight: .black)).tracking(4)
                         .foregroundStyle(dragX > 0 ? Color.green : Color.rvRed)
                         .padding(.bottom, 8)
                 }
                 VStack(alignment: .leading, spacing: 12) {
                     Text(raver.name.uppercased() + (raver.age > 0 ? ", \(raver.age)" : ""))
-                        .font(.system(size: 32, weight: .regular)).tracking(0.6)
+                        .font(.brand(size: 32, weight: .regular)).tracking(0.6)
                     if !raver.genres.isEmpty {
                         HStack(spacing: 8) { ForEach(raver.genres.prefix(2), id: \.self) { OutlineTag(text: $0) } }
                     }
                     if !raver.anthem.isEmpty, raver.anthem != raver.bio {
-                        Label(raver.anthem, systemImage: "waveform").font(.system(size: 15, weight: .medium))
+                        Label(raver.anthem, systemImage: "waveform").font(.brand(size: 15, weight: .medium))
                     }
                     if !raver.artists.isEmpty {
-                        Text(raver.artists.joined(separator: "  ·  ")).font(.system(size: 14)).foregroundStyle(.white.opacity(0.8))
+                        Text(raver.artists.joined(separator: "  ·  ")).font(.brand(size: 14)).foregroundStyle(.white.opacity(0.8))
                     }
                     if !raver.bio.isEmpty {
-                        Text(raver.bio).font(.system(size: 16)).foregroundStyle(.white.opacity(0.85)).lineLimit(3)
+                        Text(raver.bio).font(.brand(size: 16)).foregroundStyle(.white.opacity(0.85)).lineLimit(3)
                     }
                 }
             }
@@ -321,8 +321,8 @@ private struct OutlineTag: View {
     var symbol: String? = nil
     var body: some View {
         HStack(spacing: 6) {
-            if let symbol { Image(systemName: symbol).font(.system(size: 12, weight: .semibold)) }
-            Text(text.uppercased()).font(.system(size: 13, weight: .semibold)).tracking(0.8).lineLimit(1)
+            if let symbol { Image(systemName: symbol).font(.brand(size: 12, weight: .semibold)) }
+            Text(text.uppercased()).font(.brand(size: 13, weight: .semibold)).tracking(0.8).lineLimit(1)
         }
         .padding(.horizontal, 14).padding(.vertical, 7)
         .background(Capsule().fill(.black.opacity(0.35)))

@@ -71,7 +71,7 @@ struct EditProfileView: View {
         HStack {
             Button { dismiss() } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.brand(size: 16, weight: .bold))
                     .foregroundStyle(Color.rvText)
                     .frame(width: 40, height: 40)
                     .background(Color.rvSurface, in: Circle())
@@ -82,14 +82,14 @@ struct EditProfileView: View {
             Spacer()
 
             Text("Edit Profile")
-                .font(.system(size: 16, weight: .heavy))
+                .font(.brand(size: 16, weight: .heavy))
                 .foregroundStyle(Color.rvText)
 
             Spacer()
 
             Button { Task { await save() } } label: {
                 Text(model.isSaving ? "Saving…" : "Save")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.brand(size: 15, weight: .bold))
                     .foregroundStyle(Color.rvRed)
                     .frame(width: 52, height: 40)
             }
@@ -107,17 +107,17 @@ struct EditProfileView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 Text(draft.displayName.isEmpty ? "Your name" : draft.displayName)
-                    .font(.system(size: 24, weight: .heavy))
+                    .font(.brand(size: 24, weight: .heavy))
                     .foregroundStyle(Color.rvText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
 
                 Text("\(formattedHandle) · since \(draft.memberSince)")
-                    .font(.system(size: 13, weight: .regular, design: .monospaced))
+                    .font(.brand(size: 13, weight: .regular, design: .monospaced))
                     .foregroundStyle(Color.rvTextMuted)
 
                 Text(draft.city)
-                    .font(.system(size: 13, weight: .regular, design: .monospaced))
+                    .font(.brand(size: 13, weight: .regular, design: .monospaced))
                     .foregroundStyle(Color.rvTextMuted)
 
                 if !draft.personality.isEmpty {
@@ -149,7 +149,7 @@ struct EditProfileView: View {
                 Image(draft.avatarName).resizable().scaledToFill()
             } else {
                 Image(systemName: "person.fill")
-                    .font(.system(size: 24, weight: .semibold))
+                    .font(.brand(size: 24, weight: .semibold))
                     .foregroundStyle(Color.rvTextMuted)
             }
         }
@@ -160,7 +160,7 @@ struct EditProfileView: View {
         .overlay(alignment: .bottomTrailing) {
             // Camera badge hinting the avatar is editable.
             Image(systemName: "camera.fill")
-                .font(.system(size: 11, weight: .bold))
+                .font(.brand(size: 11, weight: .bold))
                 .foregroundStyle(Color.rvText)
                 .frame(width: 26, height: 26)
                 .background(Color.rvRed, in: Circle())
@@ -179,10 +179,10 @@ struct EditProfileView: View {
     private var photosSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("PROFILE PHOTOS")
-                .font(.system(size: 11, weight: .bold))
+                .font(.brand(size: 11, weight: .bold))
                 .foregroundStyle(Color.rvTextMuted)
             Text("Add two clear photos. Both are required to appear in Partner matching.")
-                .font(.system(size: 12, weight: .medium))
+                .font(.brand(size: 12, weight: .medium))
                 .foregroundStyle(Color.rvTextMuted.opacity(0.7))
 
             HStack(spacing: 14) {
@@ -216,11 +216,11 @@ struct EditProfileView: View {
                 } else {
                     VStack(spacing: 7) {
                         Image(systemName: "plus")
-                            .font(.system(size: 22, weight: .medium))
+                            .font(.brand(size: 22, weight: .medium))
                         Text(title)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.brand(size: 13, weight: .semibold))
                         Text("REQUIRED")
-                            .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                            .font(.brand(size: 9, weight: .heavy, design: .monospaced))
                             .tracking(1)
                             .foregroundStyle(Color.rvRed)
                     }
@@ -289,17 +289,17 @@ struct EditProfileView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(title.uppercased())
-                .font(.system(size: 11, weight: .bold))
+                .font(.brand(size: 11, weight: .bold))
                 .foregroundStyle(Color.rvTextMuted)
 
             HStack(spacing: 10) {
                 Image(systemName: icon)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.brand(size: 15, weight: .medium))
                     .foregroundStyle(Color.rvTextMuted)
                     .frame(width: 20)
 
                 TextField(placeholder, text: text)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.brand(size: 15, weight: .medium))
                     .foregroundStyle(Color.rvText)
                     .keyboardType(keyboard)
                     .textInputAutocapitalization(capitalization)
@@ -321,10 +321,10 @@ struct EditProfileView: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("PERSONALITY")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.brand(size: 11, weight: .bold))
                     .foregroundStyle(Color.rvTextMuted)
                 Text("Pick the one that's most you")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.brand(size: 12, weight: .medium))
                     .foregroundStyle(Color.rvTextMuted.opacity(0.7))
             }
 
@@ -336,7 +336,7 @@ struct EditProfileView: View {
                         draft.personality = selected ? "" : option
                     } label: {
                         Text(option)
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.brand(size: 14, weight: .semibold))
                             .foregroundStyle(selected ? Color.white : Color.rvText)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 10)
@@ -399,10 +399,10 @@ struct EditProfileView: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.brand(size: 11, weight: .bold))
                     .foregroundStyle(Color.rvTextMuted)
                 Text(subtitle)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.brand(size: 12, weight: .medium))
                     .foregroundStyle(Color.rvTextMuted.opacity(0.7))
             }
 
@@ -417,7 +417,7 @@ struct EditProfileView: View {
                         }
                     } label: {
                         Text(option)
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.brand(size: 14, weight: .semibold))
                             .foregroundStyle(selected ? Color.white : Color.rvText)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 10)
@@ -443,7 +443,7 @@ struct EditProfileView: View {
     private var saveButton: some View {
         Button { Task { await save() } } label: {
             Text(model.isSaving ? "Saving…" : "Save changes")
-                .font(.system(size: 16, weight: .bold))
+                .font(.brand(size: 16, weight: .bold))
                 .foregroundStyle(Color.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 54)
@@ -488,7 +488,7 @@ private struct FlowChips: View {
         FlowLayout(spacing: 8, lineSpacing: 8) {
             ForEach(items, id: \.self) { item in
                 Text(item)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.brand(size: 13, weight: .semibold))
                     .foregroundStyle(accent ? Color.rvRed : Color.rvText)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)

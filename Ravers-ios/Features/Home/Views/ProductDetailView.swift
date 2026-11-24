@@ -78,16 +78,16 @@ struct ProductDetailView: View {
     private var vaultToast: some View {
         HStack(spacing: 12) {
             Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 22, weight: .bold))
+                .font(.brand(size: 22, weight: .bold))
                 .foregroundStyle(.white)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("ADDED TO VAULT")
-                    .font(.system(size: 13, weight: .heavy))
+                    .font(.brand(size: 13, weight: .heavy))
                     .tracking(0.8)
                     .foregroundStyle(.white)
                 Text(product.name)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.brand(size: 11, weight: .medium))
                     .foregroundStyle(.white.opacity(0.9))
                     .lineLimit(1)
             }
@@ -134,7 +134,7 @@ struct ProductDetailView: View {
                 dismiss()
             } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.brand(size: 18, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 40, height: 40)
                     .background(Color.white.opacity(0.06), in: Circle())
@@ -147,7 +147,7 @@ struct ProductDetailView: View {
                 wishlist.toggle(product)
             } label: {
                 Image(systemName: wishlist.contains(product) ? "heart.fill" : "heart")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.brand(size: 17, weight: .semibold))
                     .foregroundStyle(wishlist.contains(product) ? Color.rvRed : .white)
                     .frame(width: 40, height: 40)
                     .background(Color.white.opacity(0.06), in: Circle())
@@ -190,7 +190,7 @@ struct ProductDetailView: View {
     private var tagRow: some View {
         HStack(spacing: 10) {
             Text(product.category)
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .font(.brand(size: 10, weight: .bold, design: .monospaced))
                 .tracking(1.2)
                 .foregroundStyle(Color.rvTextMuted)
                 .padding(.horizontal, 12)
@@ -200,9 +200,9 @@ struct ProductDetailView: View {
             if product.isPartnerKey {
                 HStack(spacing: 5) {
                     Image(systemName: "key.fill")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.brand(size: 9, weight: .bold))
                     Text("PARTNER KEY")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .font(.brand(size: 10, weight: .bold, design: .monospaced))
                         .tracking(1.2)
                 }
                 .foregroundStyle(Color.rvRed)
@@ -218,18 +218,18 @@ struct ProductDetailView: View {
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(product.name)
-                .font(.system(size: 30, weight: .heavy))
+                .font(.brand(size: 30, weight: .heavy))
                 .tracking(0.5)
                 .foregroundStyle(.white)
 
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(priceString(product.price))
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.brand(size: 20, weight: .bold))
                     .foregroundStyle(Color.rvRed)
 
                 if let compare = product.compareAtPrice {
                     Text(priceString(compare))
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.brand(size: 14, weight: .semibold))
                         .foregroundStyle(Color.rvTextMuted)
                         .strikethrough(true, color: Color.rvTextMuted)
                 }
@@ -237,7 +237,7 @@ struct ProductDetailView: View {
 
             if let description = product.description {
                 Text(description)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.brand(size: 13, weight: .medium))
                     .foregroundStyle(Color.rvTextMuted)
                     .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -258,7 +258,7 @@ struct ProductDetailView: View {
                         selectedSize = size
                     } label: {
                         Text(size)
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.brand(size: 14, weight: .bold))
                             .foregroundStyle(selected ? .black : .white)
                             .frame(width: 48, height: 44)
                             .background(selected ? Color.rvRed : Color.white.opacity(0.04))
@@ -282,7 +282,7 @@ struct ProductDetailView: View {
         ) {
             ForEach(specs, id: \.self) { spec in
                 Text(spec)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.brand(size: 11, weight: .medium))
                     .foregroundStyle(Color.rvText.opacity(0.85))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 14)
@@ -326,7 +326,7 @@ struct ProductDetailView: View {
                 Task { await addToVault() }
             } label: {
                 Text("ADD TO VAULT")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.brand(size: 14, weight: .bold))
                     .tracking(0.6)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
@@ -340,7 +340,7 @@ struct ProductDetailView: View {
                 showCheckout = true
             } label: {
                 Text("ORDER NOW")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.brand(size: 14, weight: .bold))
                     .tracking(0.6)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
@@ -365,7 +365,7 @@ struct ProductDetailView: View {
 
     private func sectionLabel(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 13, weight: .heavy))
+            .font(.brand(size: 13, weight: .heavy))
             .tracking(1.4)
             .foregroundStyle(.white)
     }
@@ -404,12 +404,12 @@ private struct RelatedProductCard: View {
             .frame(width: 150, height: 170)
 
             Text(product.name)
-                .font(.system(size: 12, weight: .bold))
+                .font(.brand(size: 12, weight: .bold))
                 .foregroundStyle(Color.rvText)
                 .lineLimit(1)
 
             Text("₹" + product.price.formatted(.number.grouping(.automatic)))
-                .font(.system(size: 12, weight: .semibold))
+                .font(.brand(size: 12, weight: .semibold))
                 .foregroundStyle(.white)
         }
         .frame(width: 150)

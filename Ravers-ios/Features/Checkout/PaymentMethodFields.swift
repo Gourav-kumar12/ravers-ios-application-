@@ -11,7 +11,7 @@ struct PaymentMethodFields: View {
             .pickerStyle(.segmented).disabled(editing)
             if draft.kind == .upi {
                 field("UPI ID", text: $draft.upiID, placeholder: "name@bank", keyboard: .emailAddress)
-                Text("Enter your UPI ID. Never enter a UPI PIN.").font(.footnote).foregroundStyle(Color.rvTextMuted)
+                Text("Enter your UPI ID. Never enter a UPI PIN.").font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
             } else {
                 field("Name on card", text: $draft.cardholderName, placeholder: "Name")
                 HStack {
@@ -27,14 +27,14 @@ struct PaymentMethodFields: View {
                     field("Expiry year", text: $draft.expiryYear, placeholder: "YYYY", keyboard: .numberPad)
                 }
                 Text("This saves a card preference only. Full card details will be entered securely when payments are available.")
-                    .font(.footnote).foregroundStyle(Color.rvTextMuted)
+                    .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
             }
         }
     }
     private func field(_ title: String, text: Binding<String>, placeholder: String,
                        keyboard: UIKeyboardType = .default) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title.uppercased()).font(.system(size: 11, weight: .semibold, design: .monospaced))
+            Text(title.uppercased()).font(.brand(size: 11, weight: .semibold, design: .monospaced))
                 .foregroundStyle(Color.rvTextMuted)
             TextField(title, text: text, prompt: Text(placeholder).foregroundStyle(Color.rvTextMuted.opacity(0.6)))
                 .labelsHidden().accessibilityLabel(title).keyboardType(keyboard)
@@ -53,15 +53,15 @@ struct CheckoutPaymentChoice: View {
     @State private var editingMethod: PaymentMethod?
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("PAYMENT PREFERENCE").font(.system(size: 13, weight: .bold, design: .monospaced))
+            Text("PAYMENT PREFERENCE").font(.brand(size: 13, weight: .bold, design: .monospaced))
                 .foregroundStyle(Color.rvText)
             ForEach(store.methods) { method in
                 Button { selectedID = method.id } label: {
                     HStack(spacing: 12) {
                         Image(systemName: method.kind.icon).foregroundStyle(Color.rvRed)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(method.label).font(.subheadline.bold())
-                            Text(method.detail).font(.caption).foregroundStyle(Color.rvTextMuted)
+                            Text(method.label).font(.brand(.subheadline).bold())
+                            Text(method.detail).font(.brand(.caption)).foregroundStyle(Color.rvTextMuted)
                         }
                         Spacer()
                         Image(systemName: selectedID == method.id ? "checkmark.circle.fill" : "circle")
@@ -74,25 +74,25 @@ struct CheckoutPaymentChoice: View {
                 HStack {
                     if (try? PaymentMethodDraft(method: method).value()) == nil {
                         Text("Update this preference before checkout.")
-                            .font(.caption).foregroundStyle(Color.rvRed)
+                            .font(.brand(.caption)).foregroundStyle(Color.rvRed)
                     }
                     Spacer()
-                    Button("Edit") { editingMethod = method }.font(.caption.bold()).foregroundStyle(Color.rvRed)
+                    Button("Edit") { editingMethod = method }.font(.brand(.caption).bold()).foregroundStyle(Color.rvRed)
                         .accessibilityLabel("Edit \(method.kind.title) preference")
                 }
             }
             if !store.methods.isEmpty {
                 Button(selectedID == nil ? "Entering a new preference" : "Use a new UPI ID or card preference") { selectedID = nil }
-                    .font(.subheadline.bold()).foregroundStyle(Color.rvRed)
+                    .font(.brand(.subheadline).bold()).foregroundStyle(Color.rvRed)
             }
             if selectedID == nil {
                 PaymentMethodFields(draft: $draft)
                 Text("Saved to your account for your next checkout. You can edit or remove it in Accounts & Settings.")
-                    .font(.footnote).foregroundStyle(Color.rvTextMuted)
+                    .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
             }
             if store.isLoading { ProgressView().tint(.rvRed) }
             if let error = store.errorMessage {
-                Text(error).font(.footnote).foregroundStyle(Color.rvTextMuted)
+                Text(error).font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
                 Button("Retry saved preferences") { Task { await store.load() } }.foregroundStyle(Color.rvRed)
             }
         }
@@ -118,7 +118,7 @@ struct PaymentPreferenceEditor: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     PaymentMethodFields(draft: $draft, editing: method != nil)
-                    if let errorMessage { Text(errorMessage).font(.footnote).foregroundStyle(Color.rvRed) }
+                    if let errorMessage { Text(errorMessage).font(.brand(.footnote)).foregroundStyle(Color.rvRed) }
                     Button {
                         Task {
                             isSaving = true
@@ -127,7 +127,7 @@ struct PaymentPreferenceEditor: View {
                             catch { errorMessage = error.localizedDescription }
                         }
                     } label: {
-                        Text(isSaving ? "SAVING…" : "SAVE PREFERENCE").font(.headline)
+                        Text(isSaving ? "SAVING…" : "SAVE PREFERENCE").font(.brand(.headline))
                             .foregroundStyle(.white).frame(maxWidth: .infinity).padding(16)
                             .background(Color.rvRed, in: RoundedRectangle(cornerRadius: 16))
                     }

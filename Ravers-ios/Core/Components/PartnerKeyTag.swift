@@ -12,7 +12,7 @@ struct PartnerKeyTag: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 10, weight: .bold, design: .monospaced))
+            .font(.brand(size: 10, weight: .bold, design: .monospaced))
             .tracking(1.2)
             .foregroundStyle(Color.rvRed)
             .padding(.horizontal, 12)

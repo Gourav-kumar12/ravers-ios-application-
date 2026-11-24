@@ -15,7 +15,7 @@ struct SaveButton: View {
             isSaved.toggle()
         } label: {
             Image(systemName: isSaved ? "bookmark.fill" : "bookmark")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.brand(size: 15, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 40, height: 40)
                 .background(.white.opacity(0.06), in: Circle())

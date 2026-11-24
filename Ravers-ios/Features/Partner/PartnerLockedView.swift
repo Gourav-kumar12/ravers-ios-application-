@@ -62,12 +62,12 @@ struct PartnerLockedView: View {
 
             HStack(spacing: 8) {
                 Text("RAVERS PLUS")
-                    .font(.system(size: 13, weight: .heavy, design: .monospaced))
+                    .font(.brand(size: 13, weight: .heavy, design: .monospaced))
                     .tracking(4)
                     .foregroundStyle(Color.rvRed)
 
                 Text("MEMBERS ONLY")
-                    .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                    .font(.brand(size: 9, weight: .heavy, design: .monospaced))
                     .tracking(1.5)
                     .foregroundStyle(Color.rvText)
                     .padding(.horizontal, 8)
@@ -113,16 +113,16 @@ struct PartnerLockedView: View {
     private func perkRow(_ icon: String, _ title: String, _ subtitle: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.brand(size: 16, weight: .semibold))
                 .foregroundStyle(Color.rvRed)
                 .frame(width: 30, height: 22)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.brand(size: 15, weight: .bold))
                     .foregroundStyle(.white)
                 Text(subtitle)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.brand(size: 12.5, weight: .medium))
                     .foregroundStyle(Color.rvTextMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -137,7 +137,7 @@ struct PartnerLockedView: View {
         VStack(spacing: 16) {
             VStack(spacing: 6) {
                 Text("UNLOCK RAVE SYNC")
-                    .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                    .font(.brand(size: 11, weight: .heavy, design: .monospaced))
                     .tracking(2.5)
                     .foregroundStyle(Color.rvRed)
                 
@@ -145,7 +145,7 @@ struct PartnerLockedView: View {
 
             Button(action: goToStore) {
                 Text("Buy a drop")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.brand(size: 16, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 54)
@@ -160,7 +160,7 @@ struct PartnerLockedView: View {
 
             Button(action: goToParties) {
                 Text("Book a party pass")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.brand(size: 16, weight: .bold))
                     .foregroundStyle(Color.rvRed)
                     .frame(maxWidth: .infinity)
                     .frame(height: 54)
@@ -183,7 +183,7 @@ struct PartnerLockedView: View {
 
     private var footnote: some View {
         Text("MEMBERSHIP IS EARNED, NOT SOLD SEPARATELY")
-            .font(.system(size: 10, weight: .heavy, design: .monospaced))
+            .font(.brand(size: 10, weight: .heavy, design: .monospaced))
             .tracking(1.5)
             .foregroundStyle(Color.rvTextMuted.opacity(0.7))
             .multilineTextAlignment(.center)

@@ -42,12 +42,12 @@ struct EmailLoginView: View {
 
                     Text(auth.step == .code ? "CHECK YOUR\nEMAIL" : "WHAT'S YOUR\nEMAIL?")
                         .foregroundStyle(.white)
-                        .font(.system(size: 46, weight: .black))
+                        .font(.brand(size: 46, weight: .black))
                         .lineSpacing(-2)
 
                     Text(auth.step == .code ? "Enter the six-digit code sent to \(auth.pendingEmail ?? "")." : "We’ll email you a six-digit code to sign in.")
                         .foregroundStyle(.white.opacity(0.8))
-                        .font(.system(size: 21))
+                        .font(.brand(size: 21))
                         .lineSpacing(5)
 
                     if auth.step == .code {
@@ -62,7 +62,7 @@ struct EmailLoginView: View {
                     if let error = auth.errorMessage {
                         Text(error)
                             .foregroundStyle(.red)
-                            .font(.subheadline)
+                            .font(.brand(.subheadline))
                     }
 
                     loginButton
@@ -130,7 +130,7 @@ struct EmailLoginView: View {
                 if auth.isLoading { ProgressView().tint(.white) }
                 Text(auth.isLoading ? (auth.isSendingCode ? "SENDING CODE…" : "VERIFYING…") : (auth.step == .code ? "VERIFY & CONTINUE" : "SEND CODE"))
             }
-                .font(.system(size: 18, weight: .bold))
+                .font(.brand(size: 18, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 60)
@@ -163,7 +163,7 @@ struct EmailLoginView: View {
                 .foregroundColor(.red)
         }
         .frame(maxWidth: .infinity, alignment: .center)
-        .font(.footnote)
+        .font(.brand(.footnote))
         .padding(.top, 18)
     }
 }

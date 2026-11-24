@@ -35,19 +35,19 @@ struct TicketCheckoutFlowView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     CheckoutHeader(title: "TICKET PAYMENT", step: 2, onClose: onFinish)
                     HStack(spacing: 14) {
-                        Image(systemName: "ticket.fill").font(.largeTitle).foregroundStyle(Color.rvRed)
+                        Image(systemName: "ticket.fill").font(.brand(.largeTitle)).foregroundStyle(Color.rvRed)
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(event.name).font(.title3.bold()).foregroundStyle(Color.rvText)
-                            Text(event.venue).font(.subheadline).foregroundStyle(Color.rvTextMuted)
+                            Text(event.name).font(.brand(.title3).bold()).foregroundStyle(Color.rvText)
+                            Text(event.venue).font(.brand(.subheadline)).foregroundStyle(Color.rvTextMuted)
                             Text(event.date.formatted(date: .abbreviated, time: .shortened))
-                                .font(.footnote).foregroundStyle(Color.rvTextMuted)
+                                .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
                         }
                     }
                     Picker("Ticket tier", selection: $selectedTierID) {
                         ForEach(tiers) { tier in Text("\(tier.name) · ₹\(tier.price.formatted())").tag(tier.id) }
                     }
                     .tint(.rvRed).foregroundStyle(Color.rvText)
-                    Text("1 entry").font(.footnote).foregroundStyle(Color.rvTextMuted)
+                    Text("1 entry").font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
                     if TokensFeature.enabled {
                         Toggle("Pay with Ravers tokens", isOn: $useTokens).tint(.rvRed).foregroundStyle(Color.rvText)
                     }
@@ -55,14 +55,14 @@ struct TicketCheckoutFlowView: View {
                         Text("\(selectedTier?.price ?? 0) tokens · Available: \(tokens.available)").foregroundStyle(Color.rvText)
                     } else {
                         Label("UPI · Cards · Net banking, secured by Cashfree", systemImage: "indianrupeesign.circle.fill")
-                            .font(.subheadline).foregroundStyle(Color.rvText)
+                            .font(.brand(.subheadline)).foregroundStyle(Color.rvText)
                     }
                     Text(useTokens ? "Your global token balance is charged when your ticket is confirmed. The server checks the ticket price and availability." : "You'll pay securely inside the app. Your pass is confirmed as soon as the payment succeeds.")
-                        .font(.footnote).foregroundStyle(Color.rvTextMuted)
+                        .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
                     HStack {
                         Text("TOTAL"); Spacer(); Text("₹\((selectedTier?.price ?? 0).formatted())")
-                    }.font(.headline).foregroundStyle(Color.rvText)
-                    if let errorMessage { Text(errorMessage).font(.footnote).foregroundStyle(Color.rvRed) }
+                    }.font(.brand(.headline)).foregroundStyle(Color.rvText)
+                    if let errorMessage { Text(errorMessage).font(.brand(.footnote)).foregroundStyle(Color.rvRed) }
                 }
                 .padding(20).frame(maxWidth: 440)
             }
@@ -77,11 +77,11 @@ struct TicketCheckoutFlowView: View {
             .navigationDestination(item: $ticket) { saved in
                 VStack(spacing: 22) {
                     Spacer()
-                    Image(systemName: "ticket.fill").font(.system(size: 64)).foregroundStyle(Color.rvRed)
-                    Text("BOOKING SAVED").font(.title.bold()).foregroundStyle(Color.rvText)
+                    Image(systemName: "ticket.fill").font(.brand(size: 64)).foregroundStyle(Color.rvRed)
+                    Text("BOOKING SAVED").font(.brand(.title).bold()).foregroundStyle(Color.rvText)
                     Text(saved.isActive ? "Your pass is confirmed and paid. Your entry pass is saved in Vault." : "Your payment is still confirming with the bank. Your pass will activate in Vault as soon as it's confirmed.")
                         .multilineTextAlignment(.center).foregroundStyle(Color.rvTextMuted)
-                    Text("Booking reference: \(saved.id)").font(.caption.monospaced()).textSelection(.enabled)
+                    Text("Booking reference: \(saved.id)").font(.brand(.caption).monospacedDigit()).textSelection(.enabled)
                         .foregroundStyle(Color.rvTextMuted)
                     Spacer()
                     CheckoutBottomButton(title: "VIEW MY PASS", enabled: true, action: onCompleted)

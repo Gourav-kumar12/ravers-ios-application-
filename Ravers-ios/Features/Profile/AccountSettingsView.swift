@@ -41,7 +41,7 @@ struct AccountSettingsView: View {
         HStack {
             Button { dismiss() } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.brand(size: 16, weight: .bold))
                     .foregroundStyle(Color.rvText)
                     .frame(width: 40, height: 40)
                     .background(Color.rvSurface, in: Circle())
@@ -52,7 +52,7 @@ struct AccountSettingsView: View {
             Spacer()
 
             Text("Accounts & Settings")
-                .font(.system(size: 16, weight: .heavy))
+                .font(.brand(size: 16, weight: .heavy))
                 .foregroundStyle(Color.rvText)
 
             Spacer()
@@ -74,9 +74,9 @@ struct AccountSettingsView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "plus")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.brand(size: 11, weight: .bold))
                         Text("Add account")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.brand(size: 13, weight: .semibold))
                     }
                     .foregroundStyle(Color.rvRed)
                 }
@@ -85,7 +85,7 @@ struct AccountSettingsView: View {
 
             if payments.isLoading { ProgressView().tint(.rvRed) }
             if let error = payments.errorMessage {
-                Text(error).font(.footnote).foregroundStyle(Color.rvTextMuted)
+                Text(error).font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
                 Button("Retry payment preferences") { Task { await payments.load() } }
             }
             if methods.isEmpty {
@@ -111,13 +111,13 @@ struct AccountSettingsView: View {
     private var emptyState: some View {
         VStack(spacing: 8) {
             Image(systemName: "creditcard")
-                .font(.system(size: 26, weight: .regular))
+                .font(.brand(size: 26, weight: .regular))
                 .foregroundStyle(Color.rvTextMuted)
             Text("No payment methods yet")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.brand(size: 14, weight: .semibold))
                 .foregroundStyle(Color.rvText)
             Text("Save a UPI ID or masked card preference for checkout.")
-                .font(.system(size: 12, weight: .medium))
+                .font(.brand(size: 12, weight: .medium))
                 .foregroundStyle(Color.rvTextMuted)
                 .multilineTextAlignment(.center)
         }
@@ -133,16 +133,16 @@ struct AccountSettingsView: View {
     private func methodRow(_ method: PaymentMethod) -> some View {
         HStack(spacing: 14) {
             Image(systemName: method.kind.icon)
-                .font(.system(size: 18, weight: .medium))
+                .font(.brand(size: 18, weight: .medium))
                 .foregroundStyle(Color.rvRed)
                 .frame(width: 26)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(method.label)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.brand(size: 15, weight: .semibold))
                     .foregroundStyle(Color.rvText)
                 Text(method.detail)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.brand(size: 12, weight: .medium))
                     .foregroundStyle(Color.rvTextMuted)
             }
 
@@ -161,7 +161,7 @@ struct AccountSettingsView: View {
                 Task { await payments.delete(method) }
             } label: {
                 Image(systemName: "trash")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.brand(size: 15, weight: .medium))
                     .foregroundStyle(Color.rvTextMuted)
                     .frame(width: 40, height: 40)
             }
@@ -200,15 +200,15 @@ struct AccountSettingsView: View {
         } label: {
             HStack(spacing: 14) {
                 Image(systemName: icon)
-                    .font(.system(size: 18, weight: .medium))
+                    .font(.brand(size: 18, weight: .medium))
                     .foregroundStyle(destructive ? Color.rvRed : Color.rvText)
                     .frame(width: 26)
                 Text(title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.brand(size: 15, weight: .semibold))
                     .foregroundStyle(destructive ? Color.rvRed : Color.rvText)
                 Spacer()
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.brand(size: 13, weight: .semibold))
                     .foregroundStyle(Color.rvTextMuted)
             }
             .padding(.horizontal, 16)
@@ -220,7 +220,7 @@ struct AccountSettingsView: View {
 
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 13, weight: .heavy, design: .monospaced))
+            .font(.brand(size: 13, weight: .heavy, design: .monospaced))
             .tracking(1.5)
             .foregroundStyle(Color.rvTextMuted)
             .frame(maxWidth: .infinity, alignment: .leading)

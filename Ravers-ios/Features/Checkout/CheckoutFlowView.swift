@@ -114,11 +114,11 @@ private struct AddressView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title.uppercased())
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .font(.brand(size: 11, weight: .semibold, design: .monospaced))
                 .tracking(1)
                 .foregroundStyle(Color.rvTextMuted)
             TextField("", text: text, prompt: Text(placeholder).foregroundStyle(Color.rvTextMuted.opacity(0.6)))
-                .font(.system(size: 15, weight: .medium))
+                .font(.brand(size: 15, weight: .medium))
                 .foregroundStyle(Color.rvText)
                 .keyboardType(keyboard)
                 .padding(.horizontal, 14)
@@ -171,7 +171,7 @@ private struct PaymentView: View {
 
                     VStack(alignment: .leading, spacing: 10) {
                         Text("PAY WITH")
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .font(.brand(size: 11, weight: .semibold, design: .monospaced))
                             .tracking(1)
                             .foregroundStyle(Color.rvTextMuted)
                         optionCard(.online, icon: "indianrupeesign.circle.fill",
@@ -187,7 +187,7 @@ private struct PaymentView: View {
                     Text(option == .online
                          ? "You'll pay securely inside the app. Your order is confirmed as soon as the payment succeeds."
                          : "Tokens are deducted only when the order is confirmed. Insufficient tokens leave your balance unchanged.")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.brand(size: 13, weight: .medium))
                         .foregroundStyle(Color.rvTextMuted)
 
                     totalRow
@@ -231,21 +231,21 @@ private struct PaymentView: View {
         } label: {
             HStack(spacing: 14) {
                 Image(systemName: icon)
-                    .font(.system(size: 22, weight: .semibold))
+                    .font(.brand(size: 22, weight: .semibold))
                     .foregroundStyle(selected ? Color.rvRed : Color.rvTextMuted)
                     .frame(width: 30)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title)
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.brand(size: 14, weight: .bold))
                         .foregroundStyle(Color.rvText)
                     Text(subtitle)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.brand(size: 12, weight: .medium))
                         .foregroundStyle(Color.rvTextMuted)
                         .lineLimit(1)
                 }
                 Spacer()
                 Image(systemName: selected ? "largecircle.fill.circle" : "circle")
-                    .font(.system(size: 20, weight: .semibold))
+                    .font(.brand(size: 20, weight: .semibold))
                     .foregroundStyle(selected ? Color.rvRed : Color.rvBorder)
             }
             .padding(14)
@@ -261,14 +261,14 @@ private struct PaymentView: View {
     private var deliveringTo: some View {
         HStack(spacing: 12) {
             Image(systemName: "location.fill")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.brand(size: 14, weight: .semibold))
                 .foregroundStyle(Color.rvRed)
             VStack(alignment: .leading, spacing: 2) {
                 Text(address.name)
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.brand(size: 14, weight: .bold))
                     .foregroundStyle(Color.rvText)
                 Text(address.oneLine)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.brand(size: 12, weight: .medium))
                     .foregroundStyle(Color.rvTextMuted)
                     .lineLimit(1)
             }
@@ -295,11 +295,11 @@ private struct PaymentView: View {
     private var totalRow: some View {
         HStack {
             Text("TOTAL")
-                .font(.system(size: 14, weight: .heavy))
+                .font(.brand(size: 14, weight: .heavy))
                 .foregroundStyle(.white)
             Spacer()
             Text(priceString(total))
-                .font(.system(size: 18, weight: .heavy))
+                .font(.brand(size: 18, weight: .heavy))
                 .foregroundStyle(.white)
         }
         .padding(.top, 4)
@@ -366,7 +366,7 @@ private struct OrderConfirmedView: View {
                             .frame(width: 92, height: 92)
                             .scaleEffect(appeared ? 1 : 0.2)
                         Image(systemName: paid ? "checkmark" : "clock")
-                            .font(.system(size: 40, weight: .heavy))
+                            .font(.brand(size: 40, weight: .heavy))
                             .foregroundStyle(.white)
                             .scaleEffect(appeared ? 1 : 0.1)
                             .opacity(appeared ? 1 : 0)
@@ -375,14 +375,14 @@ private struct OrderConfirmedView: View {
 
                     VStack(spacing: 6) {
                         Text(paid ? "PAYMENT SUCCESSFUL" : "PAYMENT PROCESSING")
-                            .font(.system(size: 13, weight: .heavy, design: .monospaced))
+                            .font(.brand(size: 13, weight: .heavy, design: .monospaced))
                             .tracking(1.5)
                             .foregroundStyle(paid ? Color.green : Color.orange)
                         Text(priceString(shown.total))
-                            .font(.system(size: 40, weight: .heavy))
+                            .font(.brand(size: 40, weight: .heavy))
                             .foregroundStyle(Color.rvText)
                         Text(paid ? "Your order is confirmed 🎉" : "We'll confirm your order as soon as the bank does.")
-                            .font(.system(size: 14, weight: .medium))
+                            .font(.brand(size: 14, weight: .medium))
                             .foregroundStyle(Color.rvTextMuted)
                             .multilineTextAlignment(.center)
                     }
@@ -409,13 +409,13 @@ private struct OrderConfirmedView: View {
                             .foregroundStyle(Color.rvRed)
                         VStack(alignment: .leading, spacing: 3) {
                             Text("DELIVERING TO " + shown.address.name.uppercased())
-                                .font(.system(size: 12, weight: .heavy))
+                                .font(.brand(size: 12, weight: .heavy))
                                 .foregroundStyle(Color.rvText)
                             Text(shown.address.oneLine)
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.brand(size: 12, weight: .medium))
                                 .foregroundStyle(Color.rvTextMuted)
                             Text(shown.address.phone)
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.brand(size: 12, weight: .medium))
                                 .foregroundStyle(Color.rvTextMuted)
                         }
                         Spacer()
@@ -429,13 +429,13 @@ private struct OrderConfirmedView: View {
                         Button(isChecking ? "Checking…" : "Check payment status") {
                             Task { await recheck() }
                         }
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.brand(size: 14, weight: .bold))
                         .foregroundStyle(Color.rvRed)
                         .disabled(isChecking)
                     }
 
                     Text("Track it anytime under Vault → Orders.")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.brand(size: 12, weight: .medium))
                         .foregroundStyle(Color.rvTextMuted)
                 }
                 .padding(.horizontal, 20)
@@ -472,11 +472,11 @@ private struct OrderConfirmedView: View {
     private func detailRow(_ title: String, _ value: String, mono: Bool = false) -> some View {
         HStack {
             Text(title)
-                .font(.system(size: 13, weight: .medium))
+                .font(.brand(size: 13, weight: .medium))
                 .foregroundStyle(Color.rvTextMuted)
             Spacer()
             Text(value)
-                .font(.system(size: 13, weight: .bold, design: mono ? .monospaced : .default))
+                .font(.brand(size: 13, weight: .bold, design: mono ? .monospaced : .default))
                 .foregroundStyle(Color.rvText)
                 .textSelection(.enabled)
         }
@@ -500,7 +500,7 @@ struct CheckoutHeader: View {
         HStack {
             Button(action: onClose) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.brand(size: 15, weight: .bold))
                     .foregroundStyle(Color.rvText)
                     .frame(width: 40, height: 40)
                     .background(Color.rvSurface, in: Circle())
@@ -511,14 +511,14 @@ struct CheckoutHeader: View {
             Spacer()
 
             Text(title)
-                .font(.system(size: 16, weight: .heavy))
+                .font(.brand(size: 16, weight: .heavy))
                 .tracking(1)
                 .foregroundStyle(Color.rvText)
 
             Spacer()
 
             Text("\(step)/2")
-                .font(.system(size: 13, weight: .heavy, design: .monospaced))
+                .font(.brand(size: 13, weight: .heavy, design: .monospaced))
                 .foregroundStyle(Color.rvTextMuted)
                 .frame(width: 40, height: 40)
         }
@@ -556,14 +556,14 @@ private struct CheckoutSummaryStrip: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(product.name)
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.brand(size: 14, weight: .bold))
                     .foregroundStyle(Color.rvText)
                     .lineLimit(1)
                 Text([size.map { "Size \($0)" }, "Qty \(quantity)"].compactMap { $0 }.joined(separator: " · "))
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.brand(size: 12, weight: .medium))
                     .foregroundStyle(Color.rvTextMuted)
                 Text("₹" + product.price.formatted(.number.grouping(.automatic)))
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.brand(size: 13, weight: .bold))
                     .foregroundStyle(.white)
             }
             Spacer()
@@ -585,7 +585,7 @@ struct CheckoutBottomButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 15, weight: .bold))
+                .font(.brand(size: 15, weight: .bold))
                 .tracking(0.8)
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
