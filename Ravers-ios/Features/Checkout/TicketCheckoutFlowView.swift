@@ -9,7 +9,7 @@ struct TicketCheckoutFlowView: View {
     let onCompleted: () -> Void
     @Environment(VaultStore.self) private var vault
     @Environment(PaymentMethodStore.self) private var payments
-    @Environment(GlobalTokenStore.self) private var tokens
+    @Environment(WalletStore.self) private var wallet
     @State private var useTokens = false
     @State private var tokenPaymentAttempted = false
     @State private var selectedTierID: String
@@ -26,7 +26,7 @@ struct TicketCheckoutFlowView: View {
     }
     private var selectedTier: Pass? { tiers.first { $0.id == selectedTierID } }
     private var paymentIsValid: Bool {
-        if useTokens { return (selectedTier?.price ?? 0) > 0 && (tokenPaymentAttempted || tokens.available >= (selectedTier?.price ?? 0)) && !tokens.isLoading }
+        if useTokens { return (selectedTier?.price ?? 0) > 0 && (tokenPaymentAttempted || wallet.balance >= (selectedTier?.price ?? 0)) }
         return (selectedTier?.price ?? 0) > 0
     }
     var body: some View {
@@ -48,11 +48,11 @@ struct TicketCheckoutFlowView: View {
                     }
                     .tint(.rvRed).foregroundStyle(Color.rvText)
                     Text("1 entry").font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
-                    if TokensFeature.enabled {
-                        Toggle("Pay with Ravers tokens", isOn: $useTokens).tint(.rvRed).foregroundStyle(Color.rvText)
+                    if wallet.isEnabled {
+                        Toggle("Pay with Rave Tokens", isOn: $useTokens).tint(.rvRed).foregroundStyle(Color.rvText)
                     }
                     if useTokens {
-                        Text("\(selectedTier?.price ?? 0) tokens · Available: \(tokens.available)").foregroundStyle(Color.rvText)
+                        Text("\(selectedTier?.price ?? 0) tokens · Available: \(wallet.balance.formatted())").foregroundStyle(Color.rvText)
                     } else {
                         Label("UPI · Cards · Net banking, secured by Cashfree", systemImage: "indianrupeesign.circle.fill")
                             .font(.brand(.subheadline)).foregroundStyle(Color.rvText)
@@ -69,7 +69,7 @@ struct TicketCheckoutFlowView: View {
             .background(Color.rvBackground).toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .bottom) {
                 CheckoutBottomButton(title: isBooking ? "SAVING BOOKING…" : "BOOK PASS · ₹\((selectedTier?.price ?? 0).formatted())",
-                    enabled: !isBooking && !vault.isBusy && !payments.isBusy && !tokens.isBusy && selectedTier != nil && paymentIsValid && event.date > .now) {
+                    enabled: !isBooking && !vault.isBusy && !payments.isBusy && selectedTier != nil && paymentIsValid && event.date > .now) {
                     Task { await book() }
                 }
             }
@@ -90,7 +90,7 @@ struct TicketCheckoutFlowView: View {
                 .toolbar(.hidden, for: .navigationBar).navigationBarBackButtonHidden()
             }
         }
-        .task { await tokens.load() }
+        .task { await wallet.refresh() }
     }
     private func book() async {
         guard !isBooking, let tier = selectedTier, event.date > .now else { return }
@@ -100,8 +100,13 @@ struct TicketCheckoutFlowView: View {
         do {
             if useTokens {
                 tokenPaymentAttempted = true
-                ticket = try await tokens.buyTicket(id: requestID, event: event, tier: tier)
+                let booked = try await vault.bookTicket(id: requestID, event: event, tier: tier, paymentMethodID: nil)
+                if let message = await WalletAPI.spendTokens(ticket: booked.id) {
+                    throw GatewayCheckout.PaymentError.message(message)
+                }
                 await vault.load()
+                await wallet.refresh()
+                ticket = vault.tickets.first { $0.id == booked.id } ?? booked
                 return
             }
             // Same server flow as Android: save the pass (pending), then pay through Cashfree via the

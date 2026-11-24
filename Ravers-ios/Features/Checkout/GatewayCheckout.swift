@@ -50,6 +50,22 @@ enum GatewayCheckout {
         try await pay(path: "/checkout/tickets/\(ticketID.lowercased())/pay", phone: phone)
     }
 
+    /// Loads Rave Tokens through Cashfree (`POST /wallet/topups {amount, phone?}`).
+    static func payTopup(amount: Int, phone: String? = nil) async throws -> Outcome {
+        var body: [String: Any] = ["amount": amount]
+        if let phone { body["phone"] = phone }
+        return try await pay(path: "/wallet/topups", body: body, ref: "topup-\(amount)")
+    }
+
+    /// Confirms every payment remembered on this phone whose result was lost (app closed mid-payment,
+    /// callback missed). Runs at launch and on resume, like Android.
+    static func confirmPending() async {
+        let prefix = "raverse.gateway."
+        let refs = UserDefaults.standard.dictionaryRepresentation().keys.filter { $0.hasPrefix(prefix) }
+            .map { String($0.dropFirst(prefix.count)) }
+        for ref in refs { _ = await confirmRemembered(ref: ref) }
+    }
+
     /// Asks the server for the final word on a payment remembered from an earlier attempt.
     static func confirmRemembered(ref: String) async -> Outcome? {
         guard let gid = UserDefaults.standard.string(forKey: key(ref)) else { return nil }
@@ -57,8 +73,10 @@ enum GatewayCheckout {
     }
 
     private static func pay(path: String, phone: String?) async throws -> Outcome {
-        let ref = String(path.split(separator: "/")[2])
-        let body = phone.map { ["phone": $0] } ?? [:]
+        try await pay(path: path, body: phone.map { ["phone": $0] } ?? [:], ref: String(path.split(separator: "/")[2]))
+    }
+
+    private static func pay(path: String, body: [String: Any], ref: String) async throws -> Outcome {
         let started: PayResponse
         do {
             started = try await call("POST", path, body: body)
@@ -102,7 +120,7 @@ enum GatewayCheckout {
     }
 
     private static func confirm(_ gid: String, ref: String) async throws -> Outcome {
-        let r: ConfirmResponse = try await call("POST", "/checkout/\(gid)/confirm", body: [String: String]())
+        let r: ConfirmResponse = try await call("POST", "/checkout/\(gid)/confirm", body: [:])
         switch r.status {
         case "paid":
             UserDefaults.standard.removeObject(forKey: key(ref))
@@ -117,7 +135,7 @@ enum GatewayCheckout {
 
     private static func key(_ ref: String) -> String { "raverse.gateway.\(ref.lowercased())" }
 
-    private static func call<T: Decodable>(_ method: String, _ path: String, body: [String: String]) async throws -> T {
+    private static func call<T: Decodable>(_ method: String, _ path: String, body: [String: Any]) async throws -> T {
         let client = try SupabaseManager.shared.makeClient()
         let session = try await client.auth.session
         guard AuthService.isVerifiedEmailUser(session.user),
@@ -132,7 +150,7 @@ enum GatewayCheckout {
         request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue(Bundle.main.infoDictionary?["SUPABASE_ANON_KEY"] as? String ?? "", forHTTPHeaderField: "apikey")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(body)
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else {
@@ -145,15 +163,11 @@ enum GatewayCheckout {
             case "PRICE_MISMATCH": throw PaymentError.message("The price changed. Go back and try again. You have not been charged.")
             case "SOLD_OUT": throw PaymentError.message("This pass just sold out. You have not been charged.")
             default:
-                throw PaymentError.message(err?.message ?? "Payment could not be started. You have not been charged.")
+                throw PaymentError.message(WalletMessages.forCode(err?.code, err?.message ?? "Payment could not be started.")
+                                           + " You have not been charged.")
             }
         }
         return try JSONDecoder().decode(T.self, from: data)
     }
 }
 
-/// The old "global token" wallet (public.token_* tables) is being retired in favour of the shared
-/// wallet; until iOS moves onto it, token payments stay hidden, as they are in the Play build.
-enum TokensFeature {
-    static let enabled = false
-}

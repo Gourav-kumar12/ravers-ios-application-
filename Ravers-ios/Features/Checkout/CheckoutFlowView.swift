@@ -144,7 +144,7 @@ private struct PaymentView: View {
     let onOrderCompleted: () -> Void
 
     @Environment(VaultStore.self) private var vault
-    @Environment(GlobalTokenStore.self) private var tokens
+    @Environment(WalletStore.self) private var wallet
     @State private var option: PayOption = .online
     @State private var tokenPaymentAttempted = false
     @State private var placedOrder: Order?
@@ -177,10 +177,10 @@ private struct PaymentView: View {
                         optionCard(.online, icon: "indianrupeesign.circle.fill",
                                    title: "UPI · Cards · Net banking",
                                    subtitle: "GPay, PhonePe, Paytm & more · secured by Cashfree")
-                        if TokensFeature.enabled {
+                        if wallet.isEnabled {
                             optionCard(.tokens, icon: "circle.hexagongrid.fill",
-                                       title: "Ravers tokens",
-                                       subtitle: tokens.isLoading ? "Loading balance…" : "Available: \(tokens.available) tokens")
+                                       title: "Rave Tokens",
+                                       subtitle: "Available: \(wallet.balance.formatted()) tokens")
                         }
                     }
 
@@ -201,12 +201,12 @@ private struct PaymentView: View {
         .toolbar(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .bottom) {
             CheckoutBottomButton(title: busyLabel ?? payTitle,
-                                 enabled: !items.isEmpty && !isBusy && !vault.isBusy && !tokens.isBusy && paymentIsValid) {
+                                 enabled: !items.isEmpty && !isBusy && !vault.isBusy && paymentIsValid) {
                 Task { await pay() }
             }
         }
         .disabled(isBusy)
-        .task { await tokens.load() }
+        .task { await wallet.refresh() }
         .interactiveDismissDisabled(isBusy)
         .navigationBarBackButtonHidden(isBusy)
         .alert("Payment not completed", isPresented: Binding(
@@ -288,7 +288,7 @@ private struct PaymentView: View {
         case .online: return true
         // A lost response may already have debited this request. Permit a retry
         // with the same ID so the server can return its saved receipt.
-        case .tokens: return (tokenPaymentAttempted || tokens.available >= total) && !tokens.isLoading
+        case .tokens: return tokenPaymentAttempted || wallet.balance >= total
         }
     }
 
@@ -313,7 +313,14 @@ private struct PaymentView: View {
             case .tokens:
                 busyLabel = "PAYING WITH TOKENS…"
                 tokenPaymentAttempted = true
-                placedOrder = try await tokens.buyOrder(id: requestID, items: items, address: address, fromVault: fromVault)
+                // Same as Android: save the order, then spend tokens on it (the server checks price and balance).
+                let order = try await vault.placeOrder(id: requestID, items: items, address: address,
+                                                       paymentMethod: "tokens", fromVault: fromVault)
+                if let message = await WalletAPI.spendTokens(order: order.id) {
+                    throw GatewayCheckout.PaymentError.message(message)
+                }
+                await wallet.refresh()
+                placedOrder = (try? await OrderPaymentService.fetchOrder(id: requestID)) ?? order
             case .online:
                 busyLabel = "OPENING PAYMENT…"
                 // Same server flow as Android: save the order (pending), then pay it through Cashfree
@@ -614,5 +621,5 @@ struct CheckoutBottomButton: View {
     )
     .environment(VaultStore())
     .environment(PaymentMethodStore())
-    .environment(GlobalTokenStore(userID: UUID()))
+    .environment(WalletStore(userID: UUID()))
 }

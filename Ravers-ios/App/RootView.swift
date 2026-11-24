@@ -41,11 +41,13 @@ private struct AuthenticatedAppView: View {
     @State private var tokens: GlobalTokenStore
     @State private var profile = ProfileViewModel()
     @State private var organizer = OrganizerStore()
+    @State private var wallet: WalletStore
     @State private var ageGate: AgeGateStore
     @Environment(AuthViewModel.self) private var auth
 
     init(userID: UUID) {
         _ageGate = State(initialValue: AgeGateStore(userID: userID))
+        _wallet = State(initialValue: WalletStore(userID: userID))
         _vault = State(initialValue: VaultStore(userID: userID))
         _matches = State(initialValue: MatchStore(userID: userID))
         _payments = State(initialValue: PaymentMethodStore(userID: userID))
@@ -71,22 +73,28 @@ private struct AuthenticatedAppView: View {
             .environment(payments)
             .environment(tokens)
             .environment(organizer)
+            .environment(wallet)
+            .task { await wallet.refresh() }
             .task { await organizer.refreshRole() }
             .task { await profile.load() }
             .task { await vault.load() }
             .task { await matches.load() }
-            .task { await tokens.load() }
+            .task {
+                await GatewayCheckout.confirmPending()
+                await vault.load()
+                await wallet.refresh()
+            }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     Task { await vault.load() }
                     Task { await matches.load() }
-                    Task { await tokens.load() }
+                    Task { await wallet.refresh() }
                 }
             }
             .onOpenURL { url in
                 // raverse://payment-return?order_id=<uuid> — Cashfree redirect after checkout
                 if url.scheme == "raverse", url.host == "payment-return" {
-                    Task { await tokens.load() }
+                    Task { await wallet.refresh() }
                 }
             }
     }

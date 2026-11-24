@@ -25,6 +25,7 @@ struct ProfileView: View {
     @Environment(AuthViewModel.self) private var auth
     @Environment(GlobalTokenStore.self) private var tokens
     @Environment(OrganizerStore.self) private var organizer
+    @Environment(WalletStore.self) private var wallet
     @State private var showEditProfile = false
     @State private var showHostRave = false
     @State private var ticket: UpcomingPass?
@@ -68,14 +69,31 @@ struct ProfileView: View {
                                 .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 18))
                             }.foregroundStyle(Color.rvText)
                         }
-                        if TokensFeature.enabled && tokens.canReceive {
+                        if wallet.isEnabled {
+                            NavigationLink { WalletView() } label: {
+                                HStack(spacing: 14) {
+                                    Image(systemName: "circle.hexagongrid.fill").font(.title3).foregroundStyle(Color.rvRed)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Rave Tokens").font(.brand(.headline))
+                                        Text("\(wallet.balance.formatted()) tokens · Pay at the bar with your QR")
+                                            .font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").foregroundStyle(Color.rvTextMuted)
+                                }
+                                .padding(18)
+                                .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 18))
+                            }.foregroundStyle(Color.rvText)
+                        }
+                        // The old iOS-only token wallet (public.token_*) is retired in favour of Rave Tokens.
+                        if false && tokens.canReceive {
                             NavigationLink { GlobalTokenReceiveView() } label: {
                                 Label("Receive tokens", systemImage: "qrcode.viewfinder")
                                     .font(.brand(.headline)).frame(maxWidth: .infinity, alignment: .leading).padding(18)
                                     .background(Color.rvSurface, in: RoundedRectangle(cornerRadius: 18))
                             }.foregroundStyle(Color.rvText)
                         }
-                        if TokensFeature.enabled && tokens.isAdmin {
+                        if false && tokens.isAdmin {
                             NavigationLink { GlobalTokenAdminView() } label: {
                                 Label("Token administration", systemImage: "person.badge.key")
                                     .font(.brand(.headline)).frame(maxWidth: .infinity, alignment: .leading).padding(18)
@@ -113,8 +131,8 @@ struct ProfileView: View {
             }
         }
         .task { await model.load(forceRefresh: true) }
-        .task { await tokens.load() }
-        .refreshable { await tokens.load(); await organizer.refreshRole(); await model.load(forceRefresh: true) }
+        .task { await wallet.refresh() }
+        .refreshable { await wallet.refresh(); await organizer.refreshRole(); await model.load(forceRefresh: true) }
         .onChange(of: model.settings) { _, _ in model.scheduleSettingsSave() }
         .alert("Profile sync issue", isPresented: Binding(
             get: { model.errorMessage != nil },

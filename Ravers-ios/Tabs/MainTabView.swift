@@ -81,4 +81,5 @@ struct MainTabView: View {
         .environment(PaymentMethodStore())
         .environment(GlobalTokenStore(userID: userID))
         .environment(OrganizerStore())
+        .environment(WalletStore(userID: userID))
 }

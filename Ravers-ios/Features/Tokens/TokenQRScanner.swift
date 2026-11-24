@@ -56,7 +56,7 @@ struct TokenScanSheet: View {
     }
 }
 
-private struct TokenScannerCamera: UIViewControllerRepresentable {
+struct TokenScannerCamera: UIViewControllerRepresentable {
     let onScan: (String) -> Bool
     let onError: (String) -> Void
     func makeUIViewController(context: Context) -> TokenScannerController {
@@ -66,7 +66,7 @@ private struct TokenScannerCamera: UIViewControllerRepresentable {
     static func dismantleUIViewController(_ controller: TokenScannerController, coordinator: ()) { controller.stop() }
 }
 
-private final class TokenScannerController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
+final class TokenScannerController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
     private let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "app.ravers.token-camera")
     private var preview: AVCaptureVideoPreviewLayer?

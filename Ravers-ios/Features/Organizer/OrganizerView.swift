@@ -101,6 +101,8 @@ struct OrganizerView: View {
 struct OrganizerPartyView: View {
     let eid: Int
     @Environment(OrganizerStore.self) private var store
+    @Environment(WalletStore.self) private var wallet
+    @State private var takingPayment = false
     @State private var email = ""
     @State private var message: String?
     @State private var working = false
@@ -117,6 +119,17 @@ struct OrganizerPartyView: View {
                         Text("\(party.total.formatted()) tokens").font(.brand(size: 30, weight: .black))
                     }
                     .padding(.vertical, 6)
+                }
+                if wallet.isEnabled {
+                    Section {
+                        Button { takingPayment = true } label: {
+                            Label("Take payment", systemImage: "qrcode.viewfinder").font(.brand(.headline))
+                        }
+                        .disabled(party.status != "open")
+                        if party.status != "open" {
+                            Text("This party isn't taking payments.").font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
+                        }
+                    }
                 }
                 Section("Team") {
                     if party.admins.isEmpty { Text("No admins yet.").foregroundStyle(Color.rvTextMuted) }
@@ -167,6 +180,9 @@ struct OrganizerPartyView: View {
         .background(Color.rvBackground)
         .navigationTitle(party?.name ?? "Party")
         .refreshable { await store.refresh() }
+        .sheet(isPresented: $takingPayment, onDismiss: { Task { await store.refresh() } }) {
+            TakePaymentView(eid: eid, partyName: party?.name ?? "Party")
+        }
         .confirmationDialog("Remove admin?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { admin in
             Button("Remove \(admin.label)", role: .destructive) {
