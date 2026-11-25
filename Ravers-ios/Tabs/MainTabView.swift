@@ -98,7 +98,6 @@ struct MainTabView: View {
         .environment(MatchStore())
         .environment(ProfileViewModel())
         .environment(PaymentMethodStore())
-        .environment(GlobalTokenStore(userID: userID))
         .environment(OrganizerStore())
         .environment(WalletStore(userID: userID))
 }

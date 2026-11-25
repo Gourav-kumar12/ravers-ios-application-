@@ -39,7 +39,6 @@ private struct AuthenticatedAppView: View {
     @State private var wishlist = WishlistStore()
     @State private var matches: MatchStore
     @State private var payments: PaymentMethodStore
-    @State private var tokens: GlobalTokenStore
     @State private var profile = ProfileViewModel()
     @State private var organizer = OrganizerStore()
     @State private var wallet: WalletStore
@@ -53,7 +52,6 @@ private struct AuthenticatedAppView: View {
         _vault = State(initialValue: VaultStore(userID: userID))
         _matches = State(initialValue: MatchStore(userID: userID))
         _payments = State(initialValue: PaymentMethodStore(userID: userID))
-        _tokens = State(initialValue: GlobalTokenStore(userID: userID))
     }
 
     var body: some View {
@@ -73,7 +71,6 @@ private struct AuthenticatedAppView: View {
             .environment(matches)
             .environment(profile)
             .environment(payments)
-            .environment(tokens)
             .environment(organizer)
             .environment(wallet)
             .task { await wallet.refresh() }
