@@ -72,7 +72,7 @@ struct OrganizerView: View {
     struct EditTarget: Identifiable, Hashable { let id: String; let isNew: Bool }
 
     private var singleParty: Int? {
-        guard store.overview != nil, store.role != .superAdmin, store.parties.count == 1 else { return nil }
+        guard store.overview != nil, store.role != .superAdmin, !store.hasPartyPass, store.parties.count == 1 else { return nil }
         return store.parties[0].eid
     }
 
@@ -88,24 +88,34 @@ struct OrganizerView: View {
             PartyEditorView(store: editor, isNew: target.isNew,
                             draft: target.isNew ? PartyDraft() : (editor.draft(for: target.id) ?? PartyDraft()),
                             status: target.isNew ? "draft" : (editor.status(for: target.id) ?? "draft"),
-                            everPublished: !target.isNew && store.parties.contains { $0.eventRef == target.id })
+                            everPublished: !target.isNew && store.parties.contains { $0.eventRef == target.id },
+                            isSuperAdmin: store.role == .superAdmin)
+                // A pass holder's first save makes them the party's admin and uses the pass.
+                .onDisappear { Task { await store.refresh(); await loadPages() } }
         }
         .onAppear { Task { await loadPages() } }
         .onChange(of: store.role) { _, _ in Task { await loadPages() } }
     }
 
     private func loadPages() async {
-        if store.role == .superAdmin { await editor.loadPages() }
+        guard store.role.isOrganizer else { return }
+        await editor.loadPages()
+        if store.role == .superAdmin { await store.refreshPasses() }
     }
 
     @ViewBuilder private var rows: some View {
-        if store.role == .superAdmin {
+        if store.role == .superAdmin || store.canCreateParty || !store.editablePages(editor.pages).isEmpty {
             partyPages
+        }
+        if store.role == .superAdmin {
+            PartyPassesSection()
             grandTotal
         }
         if store.parties.isEmpty {
             RvEmptyState(symbol: "party.popper", title: "No parties yet",
-                         message: "Your parties show here once RAVERS.IN makes you an admin of one.")
+                         message: store.hasPartyPass
+                             ? "Use Create party to add yours. You can create one party with your pass."
+                             : "Your parties show here once RAVERS.IN makes you an admin of one.")
         } else {
             SectionHeader("Parties")
             ForEach(store.parties) { party in
@@ -115,15 +125,17 @@ struct OrganizerView: View {
         }
     }
 
-    /// Super admins: "Create party" and every party page (drafts included) with its status and Edit.
+    /// "Create party" (super admins, pass holders) and the party pages the caller may edit, with status and Edit.
     @ViewBuilder private var partyPages: some View {
         SectionHeader("Party pages")
-        RvButton("CREATE PARTY", symbol: "plus", height: 48) { editing = EditTarget(id: UUID().uuidString, isNew: true) }
+        if store.canCreateParty {
+            RvButton("CREATE PARTY", symbol: "plus", height: 48) { editing = EditTarget(id: UUID().uuidString, isNew: true) }
+        }
         if let error = editor.listError { RvBanner(message: "Couldn't load the party pages. \(error)") }
         if editor.pages.isEmpty && editor.listError == nil && !editor.loadedOnce {
             RvLoader(barWidth: 3, height: 20).frame(maxWidth: .infinity).padding(RvSpace.l)
         }
-        ForEach(editor.pages) { page in
+        ForEach(store.editablePages(editor.pages)) { page in
             Button { editing = EditTarget(id: page.id, isNew: false) } label: { PageCard(page: page) }
                 .buttonStyle(RvPressStyle(scale: 0.98))
                 .accessibilityHint("Edit this party")
@@ -139,6 +151,74 @@ struct OrganizerView: View {
                 .padding(.top, RvSpace.xs)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Super admin: give an organizer a one-time pass to create one party, and see every pass.
+private struct PartyPassesSection: View {
+    @Environment(OrganizerStore.self) private var store
+    @State private var email = ""
+    @State private var message: String?
+    @State private var messageIsError = false
+    @State private var busy = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: RvSpace.m) {
+            SectionHeader("Party passes")
+            Text("Let an organizer create one party themselves. They can then edit and publish it; only you can cancel it.")
+                .rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
+            OrgField(label: "Organizer email", text: $email, placeholder: "name@example.com", keyboard: .emailAddress,
+                     enabled: !busy, hint: "They need a RAVERS account with this email.")
+                .onChange(of: email) { _, _ in message = nil }
+            RvButton("ALLOW ONE PARTY", enabled: !email.trimmingCharacters(in: .whitespaces).isEmpty,
+                     loading: busy, symbol: "ticket", height: 48) { setPass(email, enabled: true) }
+            if let message {
+                Text(message).rvStyle(RvType.bodyS).foregroundStyle(messageIsError ? Rv.redText : Rv.success)
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
+            if let error = store.passesError { RvBanner(message: "Couldn't load the passes. \(error)") }
+            if !store.passes.isEmpty {
+                RvCard(padding: 0) {
+                    ForEach(Array(store.passes.enumerated()), id: \.element.id) { i, pass in
+                        if i > 0 { RvDivider() }
+                        HStack(spacing: RvSpace.m) {
+                            VStack(alignment: .leading, spacing: RvSpace.xxs) {
+                                Text(pass.label).rvStyle(RvType.titleS).foregroundStyle(Rv.text).lineLimit(1)
+                                Text(stateText(pass)).rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted).lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            if pass.state == .unused, let address = pass.email {
+                                TextAction("Take back") { setPass(address, enabled: false) }
+                            }
+                        }
+                        .padding(.vertical, RvSpace.m)
+                    }
+                    .padding(.horizontal, RvSpace.l).padding(.vertical, RvSpace.xs)
+                }
+            }
+        }
+    }
+
+    private func stateText(_ pass: PartyPassRow) -> String {
+        switch pass.state {
+        case .unused: "Not used yet"
+        case .used: "Created \(pass.usedPartyName ?? pass.usedParty ?? "a party")"
+        case .revoked: "Taken back"
+        }
+    }
+
+    private func setPass(_ address: String, enabled: Bool) {
+        guard !busy else { return }
+        busy = true
+        message = nil
+        Task {
+            let problem = await store.setPass(email: address, enabled: enabled)
+            busy = false
+            messageIsError = problem != nil
+            let trimmed = address.trimmingCharacters(in: .whitespaces)
+            message = problem ?? (enabled ? "\(trimmed) can now create one party." : "Took back the pass of \(trimmed).")
+            if problem == nil && enabled { email = "" }
+        }
     }
 }
 
@@ -201,6 +281,8 @@ struct OrganizerPartyView: View {
     @State private var busy = false
     @State private var removing: AdminTotal?
     @State private var takingPayment = false
+    @State private var editor = PartyEditorStore()
+    @State private var editingPage = false
 
     private var party: PartyTotals? { store.parties.first { $0.eid == eid } }
 
@@ -213,6 +295,15 @@ struct OrganizerPartyView: View {
         .navigationDestination(isPresented: $takingPayment) {
             OrganizerTakePaymentView(eid: eid, partyName: party?.name)
         }
+        .navigationDestination(isPresented: $editingPage) {
+            if let ref = party?.eventRef {
+                PartyEditorView(store: editor, isNew: false, draft: editor.draft(for: ref) ?? PartyDraft(),
+                                status: editor.status(for: ref) ?? "draft", everPublished: true,
+                                isSuperAdmin: store.role == .superAdmin)
+                    .onDisappear { Task { await editor.loadPages() } }
+            }
+        }
+        .task { await editor.loadPages() }
         .orgConfirmDialog(removing != nil, title: "Remove admin?",
                           message: removing.map { "\($0.label) will no longer be able to take payments at \(party?.name ?? "this party")." },
                           confirmTitle: "REMOVE", loading: busy,
@@ -236,6 +327,9 @@ struct OrganizerPartyView: View {
                     Text("This party isn't taking payments.").rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
                 }
             }
+        }
+        if editor.rows[party.eventRef] != nil {
+            RvButton("EDIT PARTY PAGE", symbol: "pencil", height: 48) { editingPage = true }
         }
         RvCard {
             Eyebrow("Party total")

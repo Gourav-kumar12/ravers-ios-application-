@@ -228,7 +228,8 @@ final class PartyEditorStore {
 
     private func saveMessage(_ r: RPCReply) -> String {
         switch r.code {
-        case "NOT_ADMIN": return "Only RAVERS.IN super admins can edit party pages."
+        case "NOT_ADMIN": return "You can't edit this party. Ask the RAVERS.IN team to make you its admin."
+        case "NO_PASS": return "Your party pass was taken back. Ask the RAVERS.IN team for a new one."
         case "PASS_SOLD": return "A pass that has sales can't be removed, repriced or cut below what's sold."
         case "BAD_REQUEST":
             if r.field == "id" { return "That page id can't be used (it may already exist). Pick another." }

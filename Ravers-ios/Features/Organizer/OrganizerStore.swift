@@ -16,6 +16,53 @@ struct OrganizerOverview: Decodable {
     let role: String?
     let parties: [PartyTotals]?
     let code: String?
+    /// The caller holds an unused party pass (202611260018): they may create one party.
+    let hasPartyPass: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case ok, role, parties, code
+        case hasPartyPass = "has_party_pass"
+    }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        ok = try c.decode(Bool.self, forKey: .ok)
+        role = try c.decodeIfPresent(String.self, forKey: .role)
+        parties = try c.decodeIfPresent([PartyTotals].self, forKey: .parties)
+        code = try c.decodeIfPresent(String.self, forKey: .code)
+        hasPartyPass = try c.decodeIfPresent(Bool.self, forKey: .hasPartyPass) ?? false
+    }
+}
+
+/// One one-time party pass (`party_passes_list()`, super admins only).
+struct PartyPassRow: Decodable, Identifiable, Hashable {
+    enum State { case unused, used, revoked }
+    let id: String
+    let userId: String
+    let email: String?
+    let name: String?
+    let revokedAt: String?
+    let usedAt: String?
+    let usedParty: String?
+    let usedPartyName: String?
+
+    var state: State { usedAt != nil ? .used : (revokedAt != nil ? .revoked : .unused) }
+    var label: String {
+        if let n = name?.trimmingCharacters(in: .whitespaces), !n.isEmpty { return n }
+        if let e = email, !e.isEmpty { return e }
+        return "Deleted account"
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, email, name
+        case userId = "user_id", revokedAt = "revoked_at", usedAt = "used_at"
+        case usedParty = "used_party", usedPartyName = "used_party_name"
+    }
+}
+
+private struct PartyPassList: Decodable {
+    let ok: Bool
+    let passes: [PartyPassRow]?
+    let code: String?
 }
 
 struct PartyTotals: Decodable, Identifiable, Hashable {
@@ -109,6 +156,18 @@ final class OrganizerStore {
 
     var parties: [PartyTotals] { overview?.parties ?? [] }
     var canManageAdmins: Bool { role == .superAdmin }
+    var hasPartyPass: Bool { overview?.hasPartyPass ?? false }
+    /// "Create party": super admins always, organizers while they hold an unused pass.
+    var canCreateParty: Bool { role == .superAdmin || hasPartyPass }
+    private(set) var passes: [PartyPassRow] = []
+    private(set) var passesError: String?
+
+    /// The party pages the caller may edit: all of them for a super admin, else the parties they are admin of.
+    func editablePages(_ pages: [PartyPage]) -> [PartyPage] {
+        if role == .superAdmin { return pages }
+        let mine = Set(parties.map(\.eventRef))
+        return pages.filter { mine.contains($0.id) }
+    }
     var userID: String?
 
     /// `wallet_role()`: decides whether Profile shows the Organizer row.
@@ -157,6 +216,39 @@ final class OrganizerStore {
             }
         } catch {
             return "Couldn't save. Check your connection and try again."
+        }
+    }
+
+    /// `party_passes_list()` (super admins only).
+    func refreshPasses() async {
+        do {
+            let r: PartyPassList = try await SupabaseManager.shared.makeClient().rpc("party_passes_list").execute().value
+            if r.ok { passes = r.passes ?? []; passesError = nil } else { passesError = Self.passMessage(r.code) }
+        } catch {
+            passesError = "Couldn't load. Check your connection and try again."
+        }
+    }
+
+    /// Gives (`enabled`) or takes back the one-time party pass of the account with `email`. Nil when done.
+    func setPass(email: String, enabled: Bool) async -> String? {
+        let address = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !address.isEmpty else { return "Enter an email." }
+        struct Params: Encodable { let p_email: String; let p_enabled: Bool }
+        do {
+            let r: RPCReply = try await SupabaseManager.shared.makeClient()
+                .rpc("party_pass_set", params: Params(p_email: address, p_enabled: enabled)).execute().value
+            if r.ok { await refreshPasses(); return nil }
+            return Self.passMessage(r.code)
+        } catch {
+            return "Couldn't save. Check your connection and try again."
+        }
+    }
+
+    private static func passMessage(_ code: String?) -> String {
+        switch code {
+        case "NOT_ADMIN": "Only RAVERS.IN super admins can give party passes."
+        case "BAD_REQUEST": "Check the email. Super admins don't need a pass."
+        default: OrganizerMessages.forCode(code)
         }
     }
 }

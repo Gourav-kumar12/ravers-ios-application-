@@ -35,9 +35,12 @@ struct PartyEditorView: View {
     @State private var posterItem: PhotosPickerItem?
     @State private var uploading = false
     @State private var confirmCancel = false
+    /// Super admins may cancel and add a poster before the first save; organizers (party pass) save first.
+    let isSuperAdmin: Bool
 
-    init(store: PartyEditorStore, isNew: Bool, draft: PartyDraft, status: String, everPublished: Bool) {
+    init(store: PartyEditorStore, isNew: Bool, draft: PartyDraft, status: String, everPublished: Bool, isSuperAdmin: Bool = true) {
         self.store = store
+        self.isSuperAdmin = isSuperAdmin
         _isNew = State(initialValue: isNew)
         _draft = State(initialValue: draft)
         _status = State(initialValue: status)
@@ -48,7 +51,9 @@ struct PartyEditorView: View {
     private var readOnly: Bool { status == "cancelled" }
     private var enabled: Bool { !readOnly }
     private var idEditable: Bool { isNew && draft.posterPath.isEmpty && !uploading && !readOnly }
-    private var canCancel: Bool { !readOnly && !isNew && (status == "published" || everPublished) }
+    private var canCancel: Bool { isSuperAdmin && !readOnly && !isNew && (status == "published" || everPublished) }
+    /// An organizer's poster folder exists only once the party does (the storage policy checks it).
+    private var posterNeedsSave: Bool { isNew && !isSuperAdmin }
     private var problems: [String] { draft.problems }
 
     var body: some View {
@@ -126,9 +131,11 @@ struct PartyEditorView: View {
                         posterButtonLabel
                     }
                     .buttonStyle(RvPressStyle())
-                    .disabled(!enabled || uploading || draft.id.count < 3)
+                    .disabled(!enabled || uploading || draft.id.count < 3 || posterNeedsSave)
                     .accessibilityLabel(draft.posterPath.isEmpty ? "Choose poster" : "Change poster")
-                    if draft.id.count < 3 && draft.posterPath.isEmpty {
+                    if posterNeedsSave {
+                        Text("Save the party first, then add the poster.").rvStyle(RvType.bodyS).foregroundStyle(Rv.textDim)
+                    } else if draft.id.count < 3 && draft.posterPath.isEmpty {
                         Text("Add a name first.").rvStyle(RvType.bodyS).foregroundStyle(Rv.textDim)
                     }
                     if !draft.posterPath.isEmpty && enabled && !uploading {
