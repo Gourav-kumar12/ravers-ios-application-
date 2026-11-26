@@ -124,8 +124,11 @@ final class VaultStore {
     var isBusy: Bool { isLoading || isSaving }
     var count: Int { items.reduce(0) { $0 + $1.quantity } }
     var goodsTotal: Int { items.reduce(0) { $0 + $1.total } }
+    /// The server opened Partner to everyone signed in (`partner_open()`), no purchase needed.
+    private(set) var partnerOpen = false
+
     var hasPartnerAccess: Bool {
-        orders.contains { verifiedOrderIDs.contains($0.id) && $0.grantsPartnerAccess } ||
+        partnerOpen || orders.contains { verifiedOrderIDs.contains($0.id) && $0.grantsPartnerAccess } ||
         (ticketsAreCurrent && tickets.contains(where: \.isActive))
     }
     var isShowingSavedOrders: Bool { !ordersAreCurrent && !orders.isEmpty }
@@ -149,6 +152,7 @@ final class VaultStore {
         async let cartResult = Self.capture { try await self.service.fetchCart() }
         async let orderResult = Self.capture { try await self.service.fetchOrders() }
         async let ticketResult = Self.capture { try await self.service.fetchTickets() }
+        partnerOpen = await service.partnerOpen()
         let results = await (cartResult, orderResult, ticketResult)
         guard !Task.isCancelled else { return }
         var failures: [String] = []

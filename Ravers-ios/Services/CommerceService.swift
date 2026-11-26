@@ -3,6 +3,8 @@ import Supabase
 
 @MainActor
 protocol CommerceServicing {
+    /// `partner_open()`: Partner is open to everyone signed in, without a purchase (testing).
+    func partnerOpen() async -> Bool
     func fetchCart() async throws -> [VaultItem]
     func fetchOrders() async throws -> [Order]
     func fetchTickets() async throws -> [Ticket]
@@ -149,6 +151,12 @@ final class CommerceService: CommerceServicing {
             #endif
             return persisted
         } catch { throw mapped(error) }
+    }
+
+    func partnerOpen() async -> Bool {
+        guard let client = try? SupabaseManager.shared.makeClient(),
+              let open: Bool = try? await client.rpc("partner_open").execute().value else { return false }
+        return open
     }
 
     func bookTicket(id: UUID, event: Event, tier: Pass, quantity: Int) async throws -> Ticket {

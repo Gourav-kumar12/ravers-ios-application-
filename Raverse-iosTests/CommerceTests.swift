@@ -435,6 +435,8 @@ private final class CommerceStub: CommerceServicing {
         return order
     }
 
+    func partnerOpen() async -> Bool { false }
+
     func bookTicket(id: UUID, event: Event, tier: Pass, quantity: Int) async throws -> Ticket {
         try checkFailure()
         if let existing = snapshot.tickets.first(where: { $0.event.id == event.id }) { return existing }
