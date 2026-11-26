@@ -72,11 +72,14 @@ struct PartyTotals: Decodable, Identifiable, Hashable {
     let startsAt: String?
     let status: String
     let total: Int
+    /// People checked in at the door so far; people on paid passes (202611260022).
+    let admitted: Int
+    let expected: Int
     let admins: [AdminTotal]
     var id: Int { eid }
 
     enum CodingKeys: String, CodingKey {
-        case eid, name, status, total, admins
+        case eid, name, status, total, admins, admitted, expected
         case eventRef = "event_ref", startsAt = "starts_at"
     }
     init(from d: Decoder) throws {
@@ -87,6 +90,8 @@ struct PartyTotals: Decodable, Identifiable, Hashable {
         startsAt = try c.decodeIfPresent(String.self, forKey: .startsAt)
         status = try c.decode(String.self, forKey: .status)
         total = try c.decodeIfPresent(Int.self, forKey: .total) ?? 0
+        admitted = try c.decodeIfPresent(Int.self, forKey: .admitted) ?? 0
+        expected = try c.decodeIfPresent(Int.self, forKey: .expected) ?? 0
         admins = try c.decodeIfPresent([AdminTotal].self, forKey: .admins) ?? []
     }
 }
@@ -99,6 +104,9 @@ struct AdminTotal: Decodable, Identifiable, Hashable {
     let receipts: Int
     let lastAt: String?
     let isPartyAdmin: Bool
+    /// People this admin let in at the door, and passes they scanned.
+    let checkedIn: Int
+    let checkIns: Int
     var id: String { userId }
 
     /// The admin's name, else their email, else "Deleted account".
@@ -111,6 +119,7 @@ struct AdminTotal: Decodable, Identifiable, Hashable {
     enum CodingKeys: String, CodingKey {
         case email, name, total, receipts
         case userId = "user_id", lastAt = "last_at", isPartyAdmin = "is_party_admin"
+        case checkedIn = "checked_in", checkIns = "check_ins"
     }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -121,6 +130,8 @@ struct AdminTotal: Decodable, Identifiable, Hashable {
         receipts = try c.decodeIfPresent(Int.self, forKey: .receipts) ?? 0
         lastAt = try c.decodeIfPresent(String.self, forKey: .lastAt)
         isPartyAdmin = try c.decodeIfPresent(Bool.self, forKey: .isPartyAdmin) ?? false
+        checkedIn = try c.decodeIfPresent(Int.self, forKey: .checkedIn) ?? 0
+        checkIns = try c.decodeIfPresent(Int.self, forKey: .checkIns) ?? 0
     }
 }
 
@@ -155,7 +166,8 @@ final class OrganizerStore {
     private(set) var isLoading = false
 
     var parties: [PartyTotals] { overview?.parties ?? [] }
-    var canManageAdmins: Bool { role == .superAdmin }
+    /// Super admins, and party admins for their own party's team (the server checks the party).
+    var canManageAdmins: Bool { role.isOrganizer }
     var hasPartyPass: Bool { overview?.hasPartyPass ?? false }
     /// "Create party": super admins always, organizers while they hold an unused pass.
     var canCreateParty: Bool { role == .superAdmin || hasPartyPass }
@@ -210,7 +222,7 @@ final class OrganizerStore {
                 .rpc("party_admin_set", params: Params(p_eid: eid, p_email: address, p_add: add)).execute().value
             if r.ok { await refresh(); return nil }
             switch r.code {
-            case "NOT_ADMIN": return "Only RAVERS.IN super admins can change a party's admins."
+            case "NOT_ADMIN": return "Only this party's admins can change its team."
             case "BAD_REQUEST": return "Check the email and try again."
             default: return OrganizerMessages.forCode(r.code)
             }

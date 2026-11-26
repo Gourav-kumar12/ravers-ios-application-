@@ -218,6 +218,21 @@ final class PartyEditorStore {
         }
     }
 
+    /// `party_delete(p_id)` (super admins): removes the party page. Nil when done, else the message.
+    func delete(_ id: String) async -> String? {
+        busy = true
+        defer { busy = false }
+        do {
+            let r: RPCReply = try await SupabaseManager.shared.makeClient()
+                .rpc("party_delete", params: ["p_id": id]).execute().value
+            if r.ok { await loadPages(); return nil }
+            if r.code == "HAS_SALES" { return "This party has paid passes. Cancel it first (that refunds everyone), then delete it." }
+            return saveMessage(r)
+        } catch {
+            return "Couldn't delete. Check your connection and try again."
+        }
+    }
+
     /// Uploads a JPEG poster to `party-posters/<party id>/<uuid>.jpg`. Returns the path, or throws.
     func uploadPoster(partyID: String, jpeg: Data) async throws -> String {
         let path = "\(partyID)/\(UUID().uuidString.lowercased()).jpg"

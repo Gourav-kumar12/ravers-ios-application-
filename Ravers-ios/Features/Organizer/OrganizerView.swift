@@ -255,7 +255,9 @@ private struct PartyCard: View {
                 VStack(alignment: .leading, spacing: RvSpace.xs) {
                     if let d = organizerPartyDate(party.startsAt) { Eyebrow(d) }
                     Text(party.name).rvStyle(RvType.titleM).foregroundStyle(Rv.text).lineLimit(2).multilineTextAlignment(.leading)
-                    Text(plural(party.admins.count, "admin", "admins")).rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
+                    Text(plural(party.admins.filter(\.isPartyAdmin).count, "admin", "admins")
+                         + " · \(party.admitted)" + (party.expected > 0 ? " / \(party.expected)" : "") + " inside")
+                        .rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .trailing, spacing: RvSpace.xs) {
@@ -341,7 +343,19 @@ struct OrganizerPartyView: View {
             OrgTokenAmount(amount: party.total, numberStyle: RvType.displayL).padding(.top, RvSpace.s)
         }
         .accessibilityElement(children: .combine)
+        RvCard {
+            Eyebrow("People inside")
+            Text("\(party.admitted)" + (party.expected > 0 ? " / \(party.expected)" : ""))
+                .rvStyle(RvType.displayL).foregroundStyle(Rv.text).padding(.top, RvSpace.s)
+            let throughTeam = party.admins.reduce(0) { $0 + $1.checkedIn }
+            Text(party.expected > 0
+                 ? "Checked in at the door, of \(party.expected) on paid passes. \(throughTeam) let in by the team below."
+                 : "No paid passes yet.")
+                .rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
+        }
+        .accessibilityElement(children: .combine)
         SectionHeader("Team")
+        Text("Payments taken and guests let in by each member.").rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
         if party.admins.isEmpty {
             Text("No admins yet.").rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
         } else {
@@ -350,6 +364,7 @@ struct OrganizerPartyView: View {
                     if i > 0 { RvDivider() }
                     AdminRow(rank: i + 1, admin: admin, you: admin.userId.lowercased() == store.userID,
                              onRemove: store.canManageAdmins && admin.isPartyAdmin && admin.email?.isEmpty == false
+                                 && admin.userId.lowercased() != store.userID
                                  ? { removing = admin } : nil)
                 }
                 .padding(.horizontal, RvSpace.l).padding(.vertical, RvSpace.xs)
@@ -357,7 +372,7 @@ struct OrganizerPartyView: View {
         }
         if store.canManageAdmins {
             VStack(alignment: .leading, spacing: RvSpace.m) {
-                SectionHeader("Add admin")
+                SectionHeader("Add to team")
                 OrgField(label: "Email", text: $email, placeholder: "name@example.com", keyboard: .emailAddress,
                          enabled: !busy, hint: "They need a RAVERS account with this email.")
                     .onChange(of: email) { _, _ in message = nil }
@@ -400,6 +415,7 @@ private struct AdminRow: View {
         admin.lastAt.flatMap(PartyRow.date).map { "last " + $0.formatted(date: .omitted, time: .shortened) }
     }
     private var payments: String { plural(admin.receipts, "payment", "payments") }
+    private var entries: String { admin.checkedIn == 1 ? "1 entry" : "\(admin.checkedIn) entries" }
 
     var body: some View {
         HStack(spacing: RvSpace.m) {
@@ -411,7 +427,7 @@ private struct AdminRow: View {
                         if you { RvChip("You", background: Rv.red.opacity(0.18)) }
                         if former { RvChip("Former", color: Rv.textMuted) }
                     }
-                    Text([payments, last].compactMap { $0 }.joined(separator: " · "))
+                    Text([entries, payments, last].compactMap { $0 }.joined(separator: " · "))
                         .rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -419,7 +435,7 @@ private struct AdminRow: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel([ "Number \(rank)", admin.label, you ? "you" : nil, former ? "former admin" : nil,
-                                  OrgTokens.label(admin.total), payments, last ].compactMap { $0 }.joined(separator: ", "))
+                                  OrgTokens.label(admin.total), payments, "let in \(entries)", last ].compactMap { $0 }.joined(separator: ", "))
             if let onRemove {
                 CircleIconButton("trash", label: "Remove \(admin.label)", size: 32, iconSize: 16, action: onRemove)
             }

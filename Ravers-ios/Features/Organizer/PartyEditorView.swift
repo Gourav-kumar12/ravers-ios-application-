@@ -35,6 +35,7 @@ struct PartyEditorView: View {
     @State private var posterItem: PhotosPickerItem?
     @State private var uploading = false
     @State private var confirmCancel = false
+    @State private var confirmDelete = false
     /// Super admins may cancel and add a poster before the first save; organizers (party pass) save first.
     let isSuperAdmin: Bool
 
@@ -111,6 +112,17 @@ struct PartyEditorView: View {
                               }
                           },
                           onDismiss: { confirmCancel = false })
+        .orgConfirmDialog(confirmDelete, title: "Delete \(draft.name.isEmpty ? "this party" : draft.name)?",
+                          message: "Removes the party page from the app for everyone. Takings stay in the records. This can't be undone.",
+                          confirmTitle: "DELETE PARTY", dismissTitle: "Keep party", loading: store.busy,
+                          onConfirm: {
+                              Task {
+                                  let problem = await store.delete(draft.id)
+                                  confirmDelete = false
+                                  if let problem { message = problem } else { dismiss() }
+                              }
+                          },
+                          onDismiss: { confirmDelete = false })
     }
 
     private func fieldError(_ prefix: String) -> String? { problems.first { $0.hasPrefix(prefix) } }
@@ -327,6 +339,12 @@ struct PartyEditorView: View {
                 if canCancel {
                     RvButton("CANCEL PARTY", variant: .destructive, enabled: !store.busy, height: 48) { confirmCancel = true }
                     Text(cancelConfirm).rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if isSuperAdmin && !isNew {
+                    RvButton("DELETE PARTY", variant: .destructive, enabled: !store.busy, symbol: "trash", height: 48) { confirmDelete = true }
+                    Text("Removes the page for everyone. Parties with paid passes must be cancelled first.")
+                        .rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
