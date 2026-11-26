@@ -148,10 +148,11 @@ struct PartnerView: View {
             VStack(spacing: 12) {
                 Image(systemName: "waveform").font(.brand(size: 34)).foregroundStyle(Color.rvRed)
                 Text("You're all caught up").font(.brand(size: 22, weight: .light)).tracking(1.5)
-                Text("Check back for new ravers, or explore your matches.")
+                Text("Scan again for ravers who just joined, or explore your matches.")
                     .font(.brand(size: 15)).foregroundStyle(Color.rvTextMuted).multilineTextAlignment(.center)
-                if store.showingSamples || !MatchStore.sampleRavers.isEmpty {
-                    Button("Try sample profiles again") { store.resetSamplePasses() }
+                Group {
+                    Button(store.isLoading ? "Scanning…" : "Scan nearby ravers") { Task { await store.load() } }
+                        .disabled(store.isLoading)
                         .font(.brand(size: 15, weight: .semibold))
                         .padding(.horizontal, 18).frame(minHeight: 44)
                         .glassEffect(.regular.interactive(), in: Capsule())

@@ -344,15 +344,8 @@ final class MatchStore {
         defaults?.set(data, forKey: cacheKey)
     }
 
-    /// Made-up people that fill the deck while there are few real users. Debug builds only: App
-    /// Store and Play treat invented people in a matching feature as deceptive.
-    static var sampleRavers: [RaverProfile] {
-        #if DEBUG
-        debugSampleRavers
-        #else
-        []
-        #endif
-    }
+    /// No made-up profiles: Partner shows only real ravers (debug builds too).
+    static var sampleRavers: [RaverProfile] { [] }
 
     static let debugSampleRavers: [RaverProfile] = [
         RaverProfile(id: "zoya", name: "Zoya", age: 26, distanceKm: 3.1, imageName: "raver-zoya",
