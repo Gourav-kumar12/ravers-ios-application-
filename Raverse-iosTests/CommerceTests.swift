@@ -4,6 +4,18 @@ import Testing
 
 @MainActor
 struct CommerceTests {
+    @Test func aBookingHoldsUpToTenPassesOrWhatIsLeft() async throws {
+        #expect(maxTicketQuantity(for: Pass(id: "p", name: "GA", price: 500)) == 10)
+        #expect(maxTicketQuantity(for: Pass(id: "p", name: "GA", price: 500, remaining: 3)) == 3)
+        #expect(maxTicketQuantity(for: Pass(id: "p", name: "GA", price: 500, remaining: 0)) == 1)
+        let store = VaultStore(service: CommerceStub())
+        let ticket = try await store.bookTicket(id: UUID(), event: event(),
+                                               tier: Pass(id: "general", name: "General", price: 799), quantity: 4)
+        #expect(ticket.quantity == 4)
+        #expect(ticket.total == 3196)
+        #expect(bookTicketMessage("SOLD_OUT") == "Not enough passes left. Pick fewer or another pass.")
+    }
+
     @Test func bookingRestoresFromServerWithoutLocalCache() async throws {
         let service = CommerceStub()
         let store = VaultStore(service: service)
@@ -411,10 +423,10 @@ private final class CommerceStub: CommerceServicing {
         return order
     }
 
-    func bookTicket(id: UUID, event: Event, tier: Pass, paymentMethodID: UUID?) async throws -> Ticket {
+    func bookTicket(id: UUID, event: Event, tier: Pass, quantity: Int) async throws -> Ticket {
         try checkFailure()
         if let existing = snapshot.tickets.first(where: { $0.event.id == event.id }) { return existing }
-        let ticket = Ticket(id: id.uuidString, event: event, tier: tier, quantity: 1, total: tier.price,
+        let ticket = Ticket(id: id.uuidString, event: event, tier: tier, quantity: quantity, total: tier.price * quantity,
                             paymentStatus: "pending", status: "Pending", bookedAt: .now)
         snapshot.tickets.insert(ticket, at: 0)
         if loseNextTicketResponse {
