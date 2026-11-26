@@ -72,7 +72,11 @@ struct Ticket: Identifiable, Codable, Hashable {
     var code: String?
     var paymentMethod: String? = nil
     var paymentMethodID: UUID? = nil
+    /// When the door checked this pass in (status Used).
+    var usedAt: String? = nil
 
+    /// "ADMITS 3 PEOPLE": how many people this pass's QR lets in.
+    var admitsLabel: String { quantity == 1 ? "ADMITS 1 PERSON" : "ADMITS \(quantity) PEOPLE" }
     var isActive: Bool { paymentStatus == "paid" && status == "Confirmed" }
     var grantsEventChat: Bool { paymentStatus == "paid" && (status == "Confirmed" || status == "Used") }
     var statusLabel: String { paymentStatus == "pending" ? "Payment pending" : status }
@@ -80,7 +84,7 @@ struct Ticket: Identifiable, Codable, Hashable {
     enum CodingKeys: String, CodingKey {
         case id, event, tier, quantity, total, status, code
         case paymentStatus = "payment_status", bookedAt = "booked_at"
-        case paymentMethod = "payment_method", paymentMethodID = "payment_method_id"
+        case paymentMethod = "payment_method", paymentMethodID = "payment_method_id", usedAt = "used_at"
     }
 }
 
@@ -127,8 +131,15 @@ final class VaultStore {
     var isShowingSavedOrders: Bool { !ordersAreCurrent && !orders.isEmpty }
     var isShowingSavedTickets: Bool { !ticketsAreCurrent && !tickets.isEmpty }
 
+    /// The pass to show for a party: an active one first, else the latest other booking (not cancelled).
     func ticket(for eventID: String) -> Ticket? {
-        tickets.first { $0.event.id == eventID && $0.status != "Cancelled" }
+        let all = tickets(for: eventID)
+        return all.first { $0.isActive } ?? all.first
+    }
+
+    /// Every booking for a party that isn't cancelled, newest first.
+    func tickets(for eventID: String) -> [Ticket] {
+        tickets.filter { $0.event.id == eventID && $0.status != "Cancelled" }
     }
 
     func load() async {

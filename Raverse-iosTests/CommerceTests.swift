@@ -4,6 +4,18 @@ import Testing
 
 @MainActor
 struct CommerceTests {
+    @Test func doorCheckInSaysWhoToLetIn() throws {
+        let ok = try JSONDecoder().decode(CheckInReply.self, from: Data(#"{"ok":true,"quantity":3,"pass":"Phase 1","holder":"Romii","admitted":3,"expected":7}"#.utf8))
+        #expect(CheckInLook(ok) == .admit(people: 3, pass: "Phase 1", holder: "Romii"))
+        #expect(ok.expected == 7)
+        let used = try JSONDecoder().decode(CheckInReply.self, from: Data(#"{"ok":false,"code":"ALREADY_USED","quantity":2,"pass":"GA"}"#.utf8))
+        guard case let .refuse(title, detail) = CheckInLook(used) else { Issue.record("expected refuse"); return }
+        #expect(title == "ALREADY USED")
+        #expect(detail?.contains("admits 2 people") == true)
+        #expect(CheckInLook(CheckInReply(ok: false, code: "NOT_PAID")) == .refuse(title: "NOT PAID", detail: "This booking hasn't been paid. Don't let them in on it."))
+        #expect(CheckInLook.people(1) == "1 PERSON")
+    }
+
     @Test func aBookingHoldsUpToTenPassesOrWhatIsLeft() async throws {
         #expect(maxTicketQuantity(for: Pass(id: "p", name: "GA", price: 500)) == 10)
         #expect(maxTicketQuantity(for: Pass(id: "p", name: "GA", price: 500, remaining: 3)) == 3)

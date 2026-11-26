@@ -281,6 +281,7 @@ struct OrganizerPartyView: View {
     @State private var busy = false
     @State private var removing: AdminTotal?
     @State private var takingPayment = false
+    @State private var checkingIn = false
     @State private var editor = PartyEditorStore()
     @State private var editingPage = false
 
@@ -294,6 +295,9 @@ struct OrganizerPartyView: View {
         }
         .navigationDestination(isPresented: $takingPayment) {
             OrganizerTakePaymentView(eid: eid, partyName: party?.name)
+        }
+        .navigationDestination(isPresented: $checkingIn) {
+            OrganizerCheckInView(eid: eid, partyName: party?.name)
         }
         .navigationDestination(isPresented: $editingPage) {
             if let ref = party?.eventRef {
@@ -320,9 +324,10 @@ struct OrganizerPartyView: View {
             Text(party.name).rvStyle(RvType.displayM).foregroundStyle(Rv.text).accessibilityAddTraits(.isHeader)
             if party.status != "open" { RvChip(party.status).padding(.top, RvSpace.xs) }
         }
+        RvButton("CHECK IN GUESTS", symbol: "person.badge.plus") { checkingIn = true }
         if wallet.isEnabled {
             VStack(alignment: .leading, spacing: RvSpace.s) {
-                RvButton("TAKE PAYMENT", enabled: party.status == "open", symbol: "qrcode") { takingPayment = true }
+                RvButton("TAKE PAYMENT", variant: .secondary, enabled: party.status == "open", symbol: "qrcode") { takingPayment = true }
                 if party.status != "open" {
                     Text("This party isn't taking payments.").rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
                 }

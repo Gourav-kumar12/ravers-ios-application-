@@ -356,6 +356,7 @@ private extension Ticket {
     var entryNote: String? {
         if isActive { return nil }
         if paymentStatus == "pending" { return "PAYMENT PENDING — not valid for entry yet" }
+        if status == "Used" { return "CHECKED IN — this pass has been used at the door" }
         return "\(statusLabel.uppercased()) — not valid for entry"
     }
 }
@@ -421,7 +422,8 @@ private struct TicketQrSheet: View {
                 Eyebrow("// Entry pass", color: Rv.red)
                 Text(ticket.event.name.uppercased()).rvStyle(RvType.displayM).foregroundStyle(Rv.text)
                     .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
-                Text("\(ticket.tier.name) · \(ticket.entriesLabel)".uppercased()).rvStyle(RvType.monoS).foregroundStyle(Rv.textMuted)
+                Text(ticket.admitsLabel).rvStyle(RvType.displayS).foregroundStyle(Rv.red).multilineTextAlignment(.center)
+                Text(ticket.tier.name.uppercased()).rvStyle(RvType.monoS).foregroundStyle(Rv.textMuted)
                 ZStack {
                     VaultQrImage(content: ticket.code ?? ticket.id,
                                  label: note == nil ? "Entry QR code for \(ticket.event.name)" : "Entry QR code, not valid yet")
