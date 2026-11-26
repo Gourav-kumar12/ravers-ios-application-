@@ -341,12 +341,15 @@ struct PartyEditorView: View {
                     Text(cancelConfirm).rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                if isSuperAdmin && !isNew {
-                    RvButton("DELETE PARTY", variant: .destructive, enabled: !store.busy, symbol: "trash", height: 48) { confirmDelete = true }
-                    Text("Removes the page for everyone. Parties with paid passes must be cancelled first.")
-                        .rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+            }
+        }
+        if isSuperAdmin && !isNew {
+            VStack(spacing: RvSpace.s) {
+                RvButton("DELETE PARTY", variant: .destructive, enabled: !store.busy, symbol: "trash", height: 48) { confirmDelete = true }
+                Text(readOnly ? "This party is cancelled and everyone was refunded. Deleting removes its page for everyone."
+                              : "Removes the page for everyone. Parties with paid passes must be cancelled first.")
+                    .rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
