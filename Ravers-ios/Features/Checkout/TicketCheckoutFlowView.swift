@@ -51,8 +51,10 @@ private struct BookingForm: View {
     @Environment(WalletStore.self) private var wallet
     @State private var selectedTierID: String
     @State private var tokensSelected = false
-    /// Same ID across retries, so the server returns the same booking.
+    /// Same ID across retries, so the server returns the same booking. A new pass or quantity is a new
+    /// request: the server then updates the unpaid booking to it.
     @State private var requestID = UUID()
+    @State private var quantity = 1
     @State private var isBooking = false
     @State private var errorMessage: String?
 
@@ -65,7 +67,10 @@ private struct BookingForm: View {
     }
 
     private var selectedTier: Pass? { tiers.first { $0.id == selectedTierID && $0.remaining != 0 } }
-    private var price: Int { selectedTier?.price ?? 0 }
+    private var maxQuantity: Int { maxTicketQuantity(for: selectedTier) }
+    private var qty: Int { min(max(1, quantity), maxQuantity) }
+    /// The booking's total: the pass price times the number of passes.
+    private var price: Int { (selectedTier?.price ?? 0) * qty }
     private var hasEnded: Bool { event.date <= .now }
     private var tokenOption: CheckoutTokenOption? {
         wallet.isEnabled ? CheckoutTokenOption(balance: wallet.balance, total: price) : nil
@@ -77,7 +82,7 @@ private struct BookingForm: View {
         CheckoutScaffold {
             CheckoutHeader(title: "Book pass", eyebrow: "Pass · Payment", closeEnabled: !isBooking, onClose: onFinish)
         } bottom: {
-            CheckoutTotalRow(label: "Total · 1 entry", amount: price)
+            CheckoutTotalRow(label: qty == 1 ? "Total · 1 entry" : "Total · \(qty) entries", amount: price)
             RvButton(payingWithTokens ? "PAY \(CheckoutCopy.tokens(price)) TOKENS" : "PROCEED TO PAY · \(Fmt.rupees(price))",
                      enabled: enabled, loading: isBooking, symbol: "lock.fill") {
                 Task { await proceed() }
@@ -109,10 +114,32 @@ private struct BookingForm: View {
                     }
                 }
             }
+            if let tier = selectedTier {
+                VStack(alignment: .leading, spacing: RvSpace.s) {
+                    SectionHeader("How many")
+                    RvCard {
+                        HStack(spacing: RvSpace.m) {
+                            VStack(alignment: .leading, spacing: RvSpace.xxs) {
+                                Text("\(tier.name) passes").rvStyle(RvType.titleS).foregroundStyle(Rv.text)
+                                Text(maxQuantity < maxTicketQuantity
+                                     ? "Up to \(maxQuantity) in one booking (only \(maxQuantity) left)"
+                                     : "Up to \(maxTicketQuantity) in one booking · one QR lets everyone in")
+                                    .rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            QuantityStepper(quantity: qty, name: tier.name, enabled: !isBooking, max: maxQuantity,
+                                            onDecrement: { quantity = max(1, qty - 1) },
+                                            onIncrement: { quantity = min(maxQuantity, qty + 1) })
+                        }
+                    }
+                }
+            }
             CheckoutGatewayChoice(tokens: tokenOption, tokensSelected: $tokensSelected, enabled: !isBooking)
             if let errorMessage { RvBanner(message: errorMessage) }
         }
         .interactiveDismissDisabled(isBooking)
+        .onChange(of: selectedTierID) { _, _ in requestID = UUID() }
+        .onChange(of: qty) { _, _ in requestID = UUID() }
         .task { await wallet.refresh() }
     }
 
@@ -124,7 +151,7 @@ private struct BookingForm: View {
         let payingTokens = payingWithTokens
         let booked: Ticket
         do {
-            booked = try await vault.bookTicket(id: requestID, event: event, tier: tier, paymentMethodID: nil)
+            booked = try await vault.bookTicket(id: requestID, event: event, tier: tier, quantity: qty)
         } catch {
             reject((error as? LocalizedError)?.errorDescription ?? "We couldn't save your booking. Please try again.")
             return

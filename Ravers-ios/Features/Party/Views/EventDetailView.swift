@@ -38,6 +38,8 @@ struct EventDetailView: View {
     }
 
     private var ticket: Ticket? { vault.ticket(for: event.id) }
+    /// An unpaid booking can still be finished (or changed to another pass or number of passes).
+    private var unpaid: Bool { ticket.map { $0.paymentStatus != "paid" && !$0.isActive } ?? false }
     private var salesClosed: Bool { event.date <= .now }
     private var availableTiers: [Pass] {
         if event.passes.isEmpty && event.fromPrice > 0 {
@@ -66,7 +68,7 @@ struct EventDetailView: View {
                                          UISelectionFeedbackGenerator().selectionChanged()
                                          selectedZoneID = id
                                      },
-                                     onBook: (ticket == nil && !salesClosed) ? { pass in
+                                     onBook: ((ticket == nil || unpaid) && !salesClosed) ? { pass in
                                          bookingTierID = pass.id
                                          showBooking = true
                                      } : nil)
@@ -133,6 +135,11 @@ struct EventDetailView: View {
             Group {
                 if let ticket, ticket.isActive {
                     RvButton("VIEW PASS", variant: .secondary, symbol: "qrcode") { showQr = true }
+                } else if unpaid, !salesClosed, !availableTiers.isEmpty {
+                    RvButton("FINISH BOOKING", enabled: !vault.isBusy, symbol: "ticket.fill") {
+                        bookingTierID = ticket?.tier.id
+                        showBooking = true
+                    }
                 } else if ticket != nil {
                     RvButton("VIEW IN VAULT", variant: .secondary, symbol: "ticket") { openPasses() }
                 } else if salesClosed {

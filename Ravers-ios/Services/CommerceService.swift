@@ -10,7 +10,27 @@ protocol CommerceServicing {
     func deleteCartItem(id: String) async throws
     func placeOrder(id: UUID, items: [VaultItem], address: ShippingAddress,
                     paymentMethod: String, fromVault: Bool, paymentMethodID: UUID?) async throws -> Order
-    func bookTicket(id: UUID, event: Event, tier: Pass, paymentMethodID: UUID?) async throws -> Ticket
+    /// `book_ticket`: saves the caller's booking of `quantity` passes of `tier` (1–10 in the app).
+    func bookTicket(id: UUID, event: Event, tier: Pass, quantity: Int) async throws -> Ticket
+}
+
+/// The most passes one booking holds in the apps (the server allows up to 20).
+let maxTicketQuantity = 10
+
+/// The most passes of `tier` one booking may hold: `maxTicketQuantity`, or fewer when fewer are left.
+func maxTicketQuantity(for tier: Pass?) -> Int {
+    min(maxTicketQuantity, max(1, tier?.remaining ?? maxTicketQuantity))
+}
+
+/// `book_ticket` refusals in plain words.
+func bookTicketMessage(_ code: String?) -> String {
+    switch code {
+    case "ALREADY_BOOKED": "You already have passes for this party. Find them in your Vault."
+    case "PAYMENT_OPEN": "Your last payment for this party is still open. Try again in a few minutes."
+    case "SOLD_OUT": "Not enough passes left. Pick fewer or another pass."
+    case "PARTY_UNAVAILABLE": "This party isn't taking bookings right now."
+    default: "We couldn't save your booking. Please try again."
+    }
 }
 
 enum CommerceError: LocalizedError {
@@ -131,34 +151,23 @@ final class CommerceService: CommerceServicing {
         } catch { throw mapped(error) }
     }
 
-    func bookTicket(id: UUID, event: Event, tier: Pass, paymentMethodID: UUID?) async throws -> Ticket {
+    func bookTicket(id: UUID, event: Event, tier: Pass, quantity: Int) async throws -> Ticket {
+        guard (1...maxTicketQuantity).contains(quantity) else { throw CommerceError.invalidItems }
         do {
             let (client, userID) = try await authenticatedClient()
-            #if DEBUG
-            let host = (Bundle.main.infoDictionary?["SUPABASE_URL"] as? String)
-                .flatMap { URL(string: $0)?.host } ?? "unknown project"
-            print("[CommerceService] Sending ticket \(id.uuidString.lowercased()) to \(host)")
-            #endif
             var snapshot = event
             snapshot.heldPass = nil
-            if let paymentMethodID {
-                let _: [Ticket] = try await client.rpc("book_event_ticket_with_payment", params: TicketPreferenceRequest(
-                    id: id, event: snapshot, tier: tier, methodID: paymentMethodID
-                )).execute().value
-            } else {
-                try await client.from("tickets").upsert(TicketRequest(
-                    id: id, userID: userID, eventID: event.id, event: snapshot, tier: tier,
-                    quantity: 1, total: tier.price
-                ), onConflict: "user_id,event_id", ignoreDuplicates: true).execute()
-            }
+            // One booking per party: book_ticket creates it, or updates an unpaid one to this pass and quantity.
+            let reply: BookTicketReply = try await client.rpc("book_ticket", params: BookTicketRequest(
+                id: id, event: snapshot, tier: tier, quantity: quantity
+            )).execute().value
+            guard reply.ok else { throw CommerceError.diagnostic(bookTicketMessage(reply.code)) }
+            guard let savedID = reply.id else { throw CommerceError.unavailable }
             let ticket: Ticket = try await client.from("tickets").select()
-                .eq("user_id", value: userID.uuidString).eq("event_id", value: event.id)
+                .eq("id", value: savedID).eq("user_id", value: userID.uuidString)
                 .single().execute().value
             try checkOwner(userID, client: client)
             guard ticket.event.id == event.id else { throw CommerceError.unavailable }
-            #if DEBUG
-            print("[CommerceService] Verified saved ticket \(ticket.id) in \(host)")
-            #endif
             return ticket
         } catch { throw mapped(error) }
     }
@@ -215,19 +224,20 @@ private struct OrderRequest: Encodable {
     }
 }
 
-private struct TicketRequest: Encodable {
+private struct BookTicketRequest: Encodable {
     let id: UUID
-    let userID: UUID
-    let eventID: String
     let event: Event
     let tier: Pass
     let quantity: Int
-    let total: Int
-
     enum CodingKeys: String, CodingKey {
-        case id, event, tier, quantity, total
-        case userID = "user_id", eventID = "event_id"
+        case id = "p_id", event = "p_event", tier = "p_tier", quantity = "p_quantity"
     }
+}
+
+private struct BookTicketReply: Decodable {
+    let ok: Bool
+    let id: String?
+    let code: String?
 }
 
 private struct OrderPreferenceRequest: Encodable {
@@ -239,15 +249,5 @@ private struct OrderPreferenceRequest: Encodable {
     enum CodingKeys: String, CodingKey {
         case id = "p_id", items = "p_items", address = "p_address"
         case fromVault = "p_from_vault", methodID = "p_method"
-    }
-}
-
-private struct TicketPreferenceRequest: Encodable {
-    let id: UUID
-    let event: Event
-    let tier: Pass
-    let methodID: UUID
-    enum CodingKeys: String, CodingKey {
-        case id = "p_id", event = "p_event", tier = "p_tier", methodID = "p_method"
     }
 }

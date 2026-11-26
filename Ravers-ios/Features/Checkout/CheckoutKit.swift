@@ -296,17 +296,10 @@ struct CheckoutMenuPicker: View {
     }
 }
 
-/// The coin mark for Rave Tokens (Android RaveTokenSymbol).
+/// The coin mark for Rave Tokens: the app's red "AV" mark on a dark coin (same as Android RaveTokenSymbol).
 struct CheckoutTokenSymbol: View {
     var size: CGFloat = 22
-    var body: some View {
-        Image("ravers-token-coin").resizable().scaledToFill()
-            .frame(width: size, height: size)
-            .clipShape(Circle())
-            .overlay(Circle().stroke(LinearGradient(colors: [Rv.red, Rv.redDeep], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                     lineWidth: max(1, size / 14)))
-            .accessibilityHidden(true)
-    }
+    var body: some View { RaveTokenSymbol(size: size) }
 }
 
 /// Cashfree mode payment section: an optional Rave Tokens row plus one "UPI, card or netbanking" row.
@@ -389,5 +382,31 @@ struct CheckoutReceiptRow<Value: View>: View {
             value
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// − n + for a quantity from 1 to `max`; `name` labels the buttons for VoiceOver.
+struct QuantityStepper: View {
+    let quantity: Int
+    let name: String
+    var enabled = true
+    let max: Int
+    let onDecrement: () -> Void
+    let onIncrement: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            CircleIconButton("minus", label: "Decrease quantity of \(name)", size: 32, iconSize: 14,
+                             background: Rv.surface0, action: onDecrement)
+                .disabled(!enabled || quantity <= 1).opacity(quantity <= 1 ? 0.4 : 1)
+            Text("\(quantity)").rvStyle(RvType.mono).foregroundStyle(Rv.text)
+                .frame(minWidth: 24)
+                .accessibilityLabel("Quantity \(quantity)")
+            CircleIconButton("plus", label: "Increase quantity of \(name)", size: 32, iconSize: 14,
+                             background: Rv.surface0, action: onIncrement)
+                .disabled(!enabled || quantity >= max).opacity(quantity >= max ? 0.4 : 1)
+        }
+        .background(RoundedRectangle(cornerRadius: RvRadius.s).fill(Rv.surface0))
+        .overlay(RoundedRectangle(cornerRadius: RvRadius.s).stroke(Rv.border))
     }
 }

@@ -241,13 +241,13 @@ final class VaultStore {
         return order
     }
 
-    func bookTicket(id: UUID, event: Event, tier: Pass, paymentMethodID: UUID? = nil) async throws -> Ticket {
+    func bookTicket(id: UUID, event: Event, tier: Pass, quantity: Int = 1) async throws -> Ticket {
         guard !isBusy else { throw CommerceError.busy }
         // Verify with Supabase even when a previous booking is cached locally.
         // The server's unique user/event key makes retries safe.
         isSaving = true
         defer { isSaving = false }
-        let ticket = try await service.bookTicket(id: id, event: event, tier: tier, paymentMethodID: paymentMethodID)
+        let ticket = try await service.bookTicket(id: id, event: event, tier: tier, quantity: quantity)
         tickets.removeAll { $0.id == ticket.id }
         tickets.insert(ticket, at: 0)
         saveHistory()
