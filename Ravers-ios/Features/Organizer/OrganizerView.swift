@@ -90,6 +90,7 @@ struct OrganizerView: View {
                             status: target.isNew ? "draft" : (editor.status(for: target.id) ?? "draft"),
                             everPublished: !target.isNew && store.parties.contains { $0.eventRef == target.id },
                             isSuperAdmin: store.role == .superAdmin)
+                .hidesLivePayBar()
                 // A pass holder's first save makes them the party's admin and uses the pass.
                 .onDisappear { Task { await store.refresh(); await loadPages() } }
         }
@@ -296,16 +297,17 @@ struct OrganizerPartyView: View {
             }
         }
         .navigationDestination(isPresented: $takingPayment) {
-            OrganizerTakePaymentView(eid: eid, partyName: party?.name)
+            OrganizerTakePaymentView(eid: eid, partyName: party?.name).hidesLivePayBar()
         }
         .navigationDestination(isPresented: $checkingIn) {
-            OrganizerCheckInView(eid: eid, partyName: party?.name)
+            OrganizerCheckInView(eid: eid, partyName: party?.name).hidesLivePayBar()
         }
         .navigationDestination(isPresented: $editingPage) {
             if let ref = party?.eventRef {
                 PartyEditorView(store: editor, isNew: false, draft: editor.draft(for: ref) ?? PartyDraft(),
                                 status: editor.status(for: ref) ?? "draft", everPublished: true,
                                 isSuperAdmin: store.role == .superAdmin)
+                    .hidesLivePayBar()
                     .onDisappear { Task { await editor.loadPages() } }
             }
         }

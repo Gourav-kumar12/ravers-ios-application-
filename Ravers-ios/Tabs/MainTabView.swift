@@ -51,31 +51,38 @@ struct MainTabView: View {
                     )
                 }
             }
+            .livePayBarInset()
             .tabItem { Label("Partner", systemImage: "person.2") }
             .tag(Tab.partner)
 
             NavigationStack {
                 PartyView()
             }
+            .livePayBarInset()
             .tabItem { Label("Party", systemImage: "waveform") }
             .tag(Tab.party)
 
             HomeView()
+                .livePayBarInset()
                 .tabItem { Label("Home", systemImage: "house") }
                 .tag(Tab.home)
 
             NavigationStack {
                 VaultView(requestedTab: $requestedVaultTab)
             }
+            .livePayBarInset()
             .tabItem { Label("Vault", systemImage: "lock.square") }
             .badge(vault.count)
             .tag(Tab.vault)
 
             ProfileView()
+                .livePayBarInset()
                 .tabItem { Label("Profile", systemImage: "person.circle") }
                 .tag(Tab.profile)
         }
         .tint(.rvRed)
+        // The LIVE pay bar's clock, the "Pay · <EVENT>" quick action and the Pay screen they open.
+        .livePayHost()
         .environment(\.jumpToTab, { jump in
             switch jump {
             case .vault(let tab): requestedVaultTab = tab; selection = .vault

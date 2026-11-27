@@ -239,6 +239,8 @@ private struct BookingForm: View {
 private struct BookingSavedView: View {
     let saved: Ticket
     let onCompleted: () -> Void
+    @Environment(WalletStore.self) private var wallet
+    @State private var showLoadKicks = false
 
     var body: some View {
         CheckoutConfirmedLayout(
@@ -261,7 +263,12 @@ private struct BookingSavedView: View {
                 }
             }
         } extra: {
-            EmptyView()
+            // Wallet (Rave Tokens): only for an open wallet event with the flag on.
+            if wallet.kicks(for: saved.event.id) != nil {
+                LoadTokensPromptCard(message: "Load Rave Tokens now — skip the bar queue") { showLoadKicks = true }
+            }
         }
+        .task { if wallet.isEnabled && wallet.openEvents.isEmpty && !wallet.isLoading { await wallet.refresh() } }
+        .fullScreenCover(isPresented: $showLoadKicks) { LoadTokensView() }
     }
 }

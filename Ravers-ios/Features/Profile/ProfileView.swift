@@ -73,7 +73,7 @@ struct ProfileView: View {
                 case .accountSettings: AccountSettingsView(onEditProfile: { path.append(.editProfile) })
                 case .organizer: OrganizerView()
                 case .wallet: WalletView()
-                case .till: TillView()
+                case .till: TillView().hidesLivePayBar()
                 case .findParty: PartyView()
                 }
             }

@@ -442,6 +442,10 @@ enum GatewayConfig {
     #endif
 
     private static let key = "raverse.gateway.mode.v1"
+    private static let loadsKey = "raverse.gateway.token_loads.v1"
+
+    /// Load buttons show unless the server said token loads are off (unknown: shown; the server still checks).
+    static var tokenLoadsShown: Bool { UserDefaults.standard.object(forKey: loadsKey) as? Bool != false }
 
     /// The last known mode (cached on this phone), nil until known.
     static var mode: GatewayMode? { UserDefaults.standard.string(forKey: key).flatMap(GatewayMode.init(rawValue:)) }
@@ -451,6 +455,7 @@ enum GatewayConfig {
     static func refresh() async -> GatewayMode? {
         if let r: GatewayConfigReply = try? await WalletAPI.call("GET", "/wallet/config") {
             UserDefaults.standard.set(GatewayMode.parse(r.gateway_mode).rawValue, forKey: key)
+            UserDefaults.standard.set(r.token_loads_enabled ?? false, forKey: loadsKey)
         }
         return mode
     }

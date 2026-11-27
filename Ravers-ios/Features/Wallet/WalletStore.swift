@@ -23,6 +23,8 @@ final class WalletStore {
     private(set) var snapshot: WalletSnapshot?
     private(set) var isLoading = false
     private(set) var error: String?
+    /// Wallet events open right now (`GET /wallet/events`); an app event's id is its `event_ref`.
+    private(set) var openEvents: [OpenWalletEvent] = []
 
     private let userID: String
     private let defaults: UserDefaults
@@ -35,6 +37,16 @@ final class WalletStore {
             snapshot = cached
         }
         flags.walletEnabled = defaults.bool(forKey: key("enabled"))
+        if let data = defaults.data(forKey: key("events")),
+           let cached = try? JSONDecoder().decode([OpenWalletEvent].self, from: data) {
+            openEvents = cached
+        }
+    }
+
+    /// The wallet side of app event `eventRef`, or nil when the wallet is hidden or it isn't an open wallet event.
+    func kicks(for eventRef: String) -> EventKicks? {
+        guard isEnabled else { return nil }
+        return EventKicks.find(eventRef, balance: balance, openEvents: openEvents)
     }
 
     /// Shown only when the server's flag says so (it can be switched off for everyone in `wallet.app_config`).
@@ -67,12 +79,21 @@ final class WalletStore {
             snapshot = s
             if let data = try? JSONEncoder().encode(s) { defaults.set(data, forKey: key("snapshot")) }
             error = nil
+            await loadEvents()
         } catch let e as WalletAPIError where e.code == "WALLET_DISABLED" {
             flags.walletEnabled = false
             defaults.set(false, forKey: key("enabled"))
         } catch {
             self.error = "Couldn't refresh your balance. Showing the last one."
         }
+    }
+
+    /// `GET /wallet/events` into `openEvents` (kept on the phone so the LIVE bar works offline).
+    func loadEvents() async {
+        struct Reply: Decodable { let events: [OpenWalletEvent]? }
+        guard let r: Reply = try? await WalletAPI.call("GET", "/wallet/events") else { return }
+        openEvents = r.events ?? []
+        if let data = try? JSONEncoder().encode(openEvents) { defaults.set(data, forKey: key("events")) }
     }
 
     // MARK: - Device key

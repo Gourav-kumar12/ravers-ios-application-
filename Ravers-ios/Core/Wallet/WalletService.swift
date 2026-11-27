@@ -55,6 +55,18 @@ struct AdminReceipt: Decodable, Identifiable, Hashable {
     let accepted_at: String
 }
 
+/// One wallet event open right now (`GET /wallet/events`). `event_ref` equals the app event's id.
+struct OpenWalletEvent: Codable, Hashable, Identifiable {
+    let eid: Int
+    let event_ref: String
+    let name: String
+    let starts_at: String
+    let ends_at: String
+    var id: Int { eid }
+    var startsAt: Date? { PartyRow.date(starts_at) }
+    var endsAt: Date? { PartyRow.date(ends_at) }
+}
+
 /// `GET /wallet/config`: which gateway the server pays through.
 struct GatewayConfigReply: Decodable {
     let gateway_mode: String?

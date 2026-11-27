@@ -11,6 +11,8 @@ struct VaultView: View {
     @State private var errorMessage: String?
     @State private var pendingRemoval: VaultItem?
     @State private var qrTicket: Ticket?
+    @State private var showPayKicks = false
+    @State private var showLoadKicks = false
     @Binding private var requestedTab: VaultTab?
     private let pushed: Bool
 
@@ -102,6 +104,8 @@ struct VaultView: View {
                 onOrderCompleted: { selectedTab = .orders }
             )
         }
+        .fullScreenCover(isPresented: $showPayKicks) { PayFlowView() }
+        .fullScreenCover(isPresented: $showLoadKicks) { LoadTokensView() }
     }
 
     /// Header badge: the user's Rave Tokens (wallet flag only); tapping it opens the TOKENS segment.
@@ -158,7 +162,9 @@ struct VaultView: View {
                     RvBanner(message: "Showing saved bookings. Refreshing when connected.", actionTitle: "RETRY") { reload() }
                 }
                 ForEach(vault.tickets) { ticket in
-                    PassStub(ticket: ticket, onShowQr: { qrTicket = ticket })
+                    PassStub(ticket: ticket, onShowQr: { qrTicket = ticket },
+                             kicks: wallet.kicks(for: ticket.event.id),
+                             onPayKicks: { showPayKicks = true }, onLoadKicks: { showLoadKicks = true })
                 }
             }
         case .orders:
@@ -364,6 +370,10 @@ private extension Ticket {
 private struct PassStub: View {
     let ticket: Ticket
     let onShowQr: () -> Void
+    /// Null unless the wallet is visible and this pass's event is an open wallet event.
+    var kicks: EventKicks? = nil
+    var onPayKicks: () -> Void = {}
+    var onLoadKicks: () -> Void = {}
 
     var body: some View {
         let event = ticket.event
@@ -407,6 +417,10 @@ private struct PassStub: View {
             } else if ticket.paymentStatus == "pending" {
                 Text("Event group opens after payment confirmation.").rvStyle(RvType.bodyS).foregroundStyle(Rv.textDim)
                     .padding(.top, RvSpace.xxs)
+            }
+            if let kicks {
+                RvDivider().padding(.vertical, RvSpace.m)
+                PassTokensRow(kicks: kicks, onPay: onPayKicks, onLoad: onLoadKicks)
             }
         }
     }

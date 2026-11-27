@@ -9,6 +9,9 @@ import SwiftUI
 
 @main
 struct Raverse_iosApp: App {
+    /// Home Screen quick actions ("Pay · <EVENT>").
+    @UIApplicationDelegateAdaptor(RaversAppDelegate.self) private var appDelegate
+
     init() {
         // Remote images (AsyncImage) go through URLCache. The default is tiny (~10 MB disk), so posters and
         // profile photos were downloaded again and again. Keep them like Android's Coil cache does.

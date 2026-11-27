@@ -19,6 +19,7 @@ struct EventDetailView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(VaultStore.self) private var vault
+    @Environment(WalletStore.self) private var wallet
     @Environment(\.showVaultPasses) private var showVaultPasses
     @Environment(\.accessibilityReduceMotion) private var reduced
     private var isSaved: Bool { PartyBookmarks.shared.isSaved(event.id) }
@@ -31,6 +32,9 @@ struct EventDetailView: View {
     @State private var scroll: CGFloat = 0
     @State private var plan: VenuePlan
     @State private var selectedZoneID: String?
+    /// Rave Tokens (wallet flag only): Pay and Load from this party.
+    @State private var showPayKicks = false
+    @State private var showLoadKicks = false
 
     init(event: Event) {
         self.event = event
@@ -38,6 +42,9 @@ struct EventDetailView: View {
     }
 
     private var ticket: Ticket? { vault.ticket(for: event.id) }
+    /// Nil unless the wallet is visible and this party is an open wallet event.
+    private var kicks: EventKicks? { wallet.kicks(for: event.id) }
+    private var payLive: Bool { canPayLive(kicks, fallbackStart: event.date) }
     private var bookings: [Ticket] { vault.tickets(for: event.id) }
     private var canBuy: Bool { !salesClosed && !availableTiers.isEmpty }
     private var salesClosed: Bool { event.date <= .now }
@@ -76,6 +83,13 @@ struct EventDetailView: View {
                                 }
                             }
                         }
+                        if let kicks {
+                            if kicks.canPay {
+                                TokensCard(onPay: { showPayKicks = true }, onLoad: { showLoadKicks = true })
+                            } else {
+                                LoadTokensPromptCard { showLoadKicks = true }
+                            }
+                        }
                         if !event.lineup.isEmpty { lineup }
                         if let about = event.about { aboutSection(about) }
                         VenueSection(plan: plan, passes: event.passes, heldZoneID: heldZoneID,
@@ -105,6 +119,10 @@ struct EventDetailView: View {
         .overlay(alignment: .bottom) { ctaBar }
         .toolbar(.hidden, for: .navigationBar)
         .task(id: event.id) { plan = await VenuePlanLoader.load(event.id) }
+        // Loads the wallet and open events once when nothing is in memory (a no-op with the wallet off).
+        .task { if wallet.isEnabled && (wallet.snapshot == nil || wallet.openEvents.isEmpty) && !wallet.isLoading { await wallet.refresh() } }
+        .fullScreenCover(isPresented: $showPayKicks) { PayFlowView() }
+        .fullScreenCover(isPresented: $showLoadKicks) { LoadTokensView() }
         .fullScreenCover(isPresented: $showBooking, onDismiss: {
             if bookingWasSaved {
                 bookingWasSaved = false
@@ -149,7 +167,12 @@ struct EventDetailView: View {
     private var ctaBar: some View {
         EventFrostedBar {
             Group {
-                if let ticket, ticket.isActive {
+                if let ticket, ticket.isActive, payLive {
+                    HStack(spacing: RvSpace.s) {
+                        RvButton("VIEW PASS", variant: .secondary, symbol: "qrcode") { showQr = true }
+                        RvButton("PAY") { showPayKicks = true }
+                    }
+                } else if let ticket, ticket.isActive {
                     RvButton("VIEW PASS", variant: .secondary, symbol: "qrcode") { showQr = true }
                 } else if ticket != nil, canBuy, let first = availableTiers.first {
                     RvButton("GET PASS · FROM \(Fmt.rupees(first.price))", enabled: !vault.isBusy, symbol: "ticket.fill") {
