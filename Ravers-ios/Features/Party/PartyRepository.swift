@@ -97,8 +97,10 @@ enum PartyRepository {
     /// Fetches from the server; on success saves the raw rows to disk. Throws when offline.
     static func fetch() async throws -> Feed {
         let client = try SupabaseManager.shared.makeClient()
+        // Parties and seats left load at the same time.
+        async let remainingFetch = try? client.rpc("party_pass_remaining").execute().data
         let data = try await client.from("parties").select().execute().data
-        let remainingData = try? await client.rpc("party_pass_remaining").execute().data
+        let remainingData = await remainingFetch
         let remaining = remainingData.flatMap { try? JSONDecoder().decode([String: [String: Int]].self, from: $0) } ?? [:]
         let feed = try decode(data, remaining: remaining)
         if let url = cacheURL { try? data.write(to: url, options: .atomic) }

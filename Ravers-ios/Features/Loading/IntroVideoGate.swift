@@ -1,7 +1,7 @@
 //
 //  IntroVideoGate.swift
 //  The launch logo intro (Android app/IntroVideo.kt): full-screen, muted, aspect-fit on black.
-//  Plays once per process; completion, a tap, an error or a 6 s safety net fade it out over 0.3 s.
+//  Plays once per process; completion, a tap, an error or a 4 s safety net fade it out over 0.3 s.
 //  Place it over the root view: `.overlay { IntroVideoGate() }`. It removes itself when done.
 //
 
@@ -32,7 +32,7 @@ struct IntroVideoGate: View {
 }
 
 private let introFade: Double = 0.3
-private let introSafetyTimeout: Duration = .seconds(6)
+private let introSafetyTimeout: Duration = .seconds(4)
 
 struct IntroVideoView: View {
     let onDone: () -> Void

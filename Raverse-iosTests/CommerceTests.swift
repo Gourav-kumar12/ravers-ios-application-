@@ -272,6 +272,21 @@ struct CommerceTests {
         #expect(restored.count == 1)
     }
 
+    @Test func cartShowsTheItemBeforeTheServerAnswers() async throws {
+        let service = GatedCartStub()
+        let store = VaultStore(service: service)
+        let first = Task { try await store.add(product(), size: "M") }
+        await Task.yield()
+        #expect(store.count == 1, "optimistic: in the cart while the server is still saving")
+        let second = Task { try await store.add(product(), size: "M") }
+        await Task.yield()
+        #expect(store.count == 2, "a second tap isn't refused")
+        service.open()
+        try await first.value
+        try await second.value
+        #expect(service.saved == [1, 2], "saves land in tap order")
+    }
+
     @Test func vaultCheckoutIncludesAllItemsAndRestoresHistory() async throws {
         let service = CommerceStub()
         let store = VaultStore(service: service)
@@ -456,4 +471,35 @@ private final class HistoryCacheStub: PurchaseHistoryCaching {
     var values: [UUID: PurchaseHistory] = [:]
     func load(for userID: UUID) throws -> PurchaseHistory? { values[userID] }
     func save(_ history: PurchaseHistory) throws { values[history.userID] = history }
+}
+
+/// Holds every cart save until `open()`, so tests can look at the screen state mid-save.
+@MainActor
+private final class GatedCartStub: CommerceServicing {
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    private var isOpen = false
+    private(set) var saved: [Int] = []
+
+    func open() {
+        isOpen = true
+        waiting.forEach { $0.resume() }
+        waiting.removeAll()
+    }
+    private func gate() async {
+        if isOpen { return }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+    func partnerOpen() async -> Bool { false }
+    func fetchCart() async throws -> [VaultItem] { [] }
+    func fetchOrders() async throws -> [Order] { [] }
+    func fetchTickets() async throws -> [Ticket] { [] }
+    func saveCartItem(_ item: VaultItem) async throws { await gate(); saved.append(item.quantity) }
+    func deleteCartItem(id: String) async throws { await gate() }
+    func placeOrder(id: UUID, items: [VaultItem], address: ShippingAddress,
+                    paymentMethod: String, fromVault: Bool, paymentMethodID: UUID?) async throws -> Order {
+        throw CommerceError.unavailable
+    }
+    func bookTicket(id: UUID, event: Event, tier: Pass, quantity: Int) async throws -> Ticket {
+        throw CommerceError.unavailable
+    }
 }

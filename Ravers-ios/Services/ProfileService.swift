@@ -45,28 +45,17 @@ final class ProfileService {
         let userID = user.id
         try await prepareProfile(for: user)
 
-        let profileRows: [ProfileRow] = try await client
-            .from("profiles")
-            .select()
-            .eq("id", value: userID.uuidString)
-            .limit(1)
-            .execute()
-            .value
-
-        let preferenceRows: [PreferencesRow] = try await client
-            .from("profile_preferences")
-            .select()
-            .eq("user_id", value: userID.uuidString)
-            .limit(1)
-            .execute()
-            .value
-
-        let photoRows: [PhotoRow] = try await client
-            .from("profile_photos")
-            .select()
-            .eq("user_id", value: userID.uuidString)
-            .execute()
-            .value
+        // The three reads don't depend on each other, so they run at the same time (same as Android).
+        let id = userID.uuidString
+        async let profileFetch: [ProfileRow] = client
+            .from("profiles").select().eq("id", value: id).limit(1).execute().value
+        async let preferenceFetch: [PreferencesRow] = client
+            .from("profile_preferences").select().eq("user_id", value: id).limit(1).execute().value
+        async let photoFetch: [PhotoRow] = client
+            .from("profile_photos").select().eq("user_id", value: id).execute().value
+        let profileRows = try await profileFetch
+        let preferenceRows = try await preferenceFetch
+        let photoRows = try await photoFetch
 
         let primaryPath = photoRows.first(where: { $0.position == 0 })?.storagePath
         let secondaryPath = photoRows.first(where: { $0.position == 1 })?.storagePath

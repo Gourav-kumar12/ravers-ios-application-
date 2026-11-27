@@ -41,8 +41,8 @@ struct PartnerLockedView: View {
                         PerkRow(icon: "antenna.radiowaves.left.and.right", title: "See who's on the same floor",
                                 subtitle: "Spot ravers heading to the parties you hold passes for.")
                         RvDivider().padding(.vertical, RvSpace.m)
-                        PerkRow(icon: "bubble.left.and.bubble.right.fill", title: "Chats that open slowly",
-                                subtitle: "Messages unlock 3 hours after you both match, so it's about the music first.")
+                        PerkRow(icon: "bubble.left.and.bubble.right.fill", title: "Chats that open on a match",
+                                subtitle: "Chat opens only when you both swipe right, so it's about the music first.")
                         RvDivider().padding(.vertical, RvSpace.m)
                         PerkRow(icon: "checkmark.seal.fill", title: "Members only",
                                 subtitle: "Everyone here bought a drop or booked a pass. Ghost mode keeps you hidden whenever you want.")

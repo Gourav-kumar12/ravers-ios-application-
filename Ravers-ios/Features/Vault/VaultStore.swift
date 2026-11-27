@@ -152,12 +152,14 @@ final class VaultStore {
         async let cartResult = Self.capture { try await self.service.fetchCart() }
         async let orderResult = Self.capture { try await self.service.fetchOrders() }
         async let ticketResult = Self.capture { try await self.service.fetchTickets() }
-        partnerOpen = await service.partnerOpen()
+        async let open = service.partnerOpen()
         let results = await (cartResult, orderResult, ticketResult)
+        partnerOpen = await open
         guard !Task.isCancelled else { return }
         var failures: [String] = []
         switch results.0 {
-        case .success(let savedItems): items = savedItems
+        // Don't overwrite cart edits that are still saving.
+        case .success(let savedItems): if cartPending.isEmpty { items = savedItems }
         case .failure(let error): failures.append("Vault items: " + error.localizedDescription)
         }
         switch results.1 {
@@ -192,6 +194,9 @@ final class VaultStore {
         try? cache?.save(PurchaseHistory(userID: userID, orders: orders, tickets: tickets))
     }
 
+    /// Optimistic cart edits: the screen changes at once, then the server saves it. Edits queue behind each
+    /// other (rapid taps on + are all kept, in order). If the server refuses, that item goes back to how it
+    /// was and the error is thrown so the screen can say so. Same as Android.
     func add(_ product: Product, size: String?) async throws {
         let key = VaultItem.key(productID: product.id, size: size)
         let quantity = (items.first { $0.id == key }?.quantity ?? 0) + 1
@@ -213,24 +218,51 @@ final class VaultStore {
     }
 
     private func saveItem(_ item: VaultItem) async throws {
-        guard !isBusy else { throw CommerceError.busy }
         guard (1...99).contains(item.quantity), item.product.price >= 0 else { throw CommerceError.invalidItems }
-        isSaving = true
-        defer { isSaving = false }
-        try await service.saveCartItem(item)
+        let before = items.first { $0.id == item.id }
         if let index = items.firstIndex(where: { $0.id == item.id }) {
             items[index] = item
         } else {
             items.append(item)
         }
+        try await cartWrite(id: item.id, before: before) { [service] in try await service.saveCartItem(item) }
     }
 
     func remove(_ item: VaultItem) async throws {
-        guard !isBusy else { throw CommerceError.busy }
-        isSaving = true
-        defer { isSaving = false }
-        try await service.deleteCartItem(id: item.id)
+        guard let before = items.first(where: { $0.id == item.id }) else { return }
         items.removeAll { $0.id == item.id }
+        try await cartWrite(id: item.id, before: before) { [service] in try await service.deleteCartItem(id: item.id) }
+    }
+
+    /// The last queued cart save; the next one (and checkout) waits for it.
+    private var cartTail: Task<Void, Never>?
+    /// Pending cart edits per item, so a rollback only undoes the newest one still waiting.
+    private var cartPending: [String: Int] = [:]
+
+    private func cartWrite(id: String, before: VaultItem?,
+                           _ call: @escaping @MainActor () async throws -> Void) async throws {
+        let ticket = (cartPending[id] ?? 0) + 1
+        cartPending[id] = ticket
+        let previous = cartTail
+        let task = Task { @MainActor () async throws -> Void in
+            await previous?.value
+            try await call()
+        }
+        cartTail = Task { _ = try? await task.value }
+        defer { if cartPending[id] == ticket { cartPending[id] = nil } }
+        do {
+            try await task.value
+        } catch {
+            // Put the item back the way it was, unless a newer edit of it is already queued.
+            if cartPending[id] == ticket {
+                if let before {
+                    if let index = items.firstIndex(where: { $0.id == id }) { items[index] = before } else { items.append(before) }
+                } else {
+                    items.removeAll { $0.id == id }
+                }
+            }
+            throw error
+        }
     }
 
     /// The server saves the order and removes its Vault items in one transaction.
@@ -241,6 +273,7 @@ final class VaultStore {
         guard !checkoutItems.isEmpty else { throw CommerceError.invalidItems }
         isSaving = true
         defer { isSaving = false }
+        await cartTail?.value  // pending cart saves land first
         let order = try await service.placeOrder(id: id, items: checkoutItems, address: address,
                                                  paymentMethod: paymentMethod, fromVault: fromVault,
                                                  paymentMethodID: paymentMethodID)

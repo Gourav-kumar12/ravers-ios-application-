@@ -27,7 +27,7 @@ struct PartnerView: View {
                         banners
                         deck
                         Label {
-                            Text("Real connections need two right swipes. Messages unlock 3 hours after a mutual match.".uppercased())
+                            Text("Real connections need two right swipes. Chat opens when you both match.".uppercased())
                                 .font(.brand(size: 11, weight: .medium)).tracking(1.1)
                                 .foregroundStyle(Color.rvTextMuted)
                         } icon: {
@@ -43,6 +43,11 @@ struct PartnerView: View {
             .foregroundStyle(Color.rvText)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $openChat) { ChatView(raver: $0) }
+            .fullScreenCover(item: Binding(get: { store.lastMatch }, set: { store.lastMatch = $0 })) { matched in
+                MatchMomentView(raver: matched, me: profile.profile, unlock: store.chatUnlockDate(for: matched),
+                                onMessage: { store.lastMatch = nil; openChat = matched },
+                                onDismiss: { store.lastMatch = nil })
+            }
             .refreshable { await store.load() }
             .task {
                 while !Task.isCancelled {
@@ -117,17 +122,7 @@ struct PartnerView: View {
                 Button("Retry") { Task { await store.load() } }.font(.brand(.footnote).bold())
             }
         }
-        if let matched = store.lastMatch {
-            Button { openChat = matched; store.lastMatch = nil } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Label("You matched with \(matched.name)", systemImage: "sparkles").font(.brand(.headline))
-                    Text("Chat unlocks 3 hours after matching. View your connection.").font(.brand(.footnote))
-                }
-                .frame(maxWidth: .infinity, alignment: .leading).padding(16)
-                .background(Color.rvRed.opacity(0.14), in: RoundedRectangle(cornerRadius: 20))
-            }
-            .buttonStyle(.plain)
-        } else if let notice = store.notice {
+        if store.lastMatch == nil, let notice = store.notice {
             Text(notice).font(.brand(.footnote)).foregroundStyle(Color.rvTextMuted)
         }
         if store.showingSamples {

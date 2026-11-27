@@ -37,7 +37,7 @@ struct ChatView: View {
                         RvEmptyState(symbol: unlocked ? "bubble.left.and.bubble.right" : "hourglass",
                                      title: unlocked ? "Say hi" : "A new connection",
                                      message: unlocked ? "Open with the set you can't stop replaying."
-                                                       : "Chat opens 3 hours after matching. Plan the meet point when it does.")
+                                                       : "Chat opens soon. Plan the meet point when it does.")
                     }
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {

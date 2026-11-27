@@ -183,12 +183,20 @@ final class OrganizerStore {
     var userID: String?
 
     /// `wallet_role()`: decides whether Profile shows the Organizer row.
+    /// The last role is saved per account (it rarely changes), so the Organizer row shows at once on launch.
+    private static func roleKey(_ userID: String) -> String { "ravers.walletRole.\(userID)" }
+
     func refreshRole() async {
         do {
             let client = try SupabaseManager.shared.makeClient()
-            userID = try await client.auth.session.user.id.uuidString.lowercased()
+            let id = try await client.auth.session.user.id.uuidString.lowercased()
+            if userID != id, let saved = UserDefaults.standard.string(forKey: Self.roleKey(id)) {
+                role = WalletRole(rawValue: saved) ?? .user
+            }
+            userID = id
             let raw: String = try await client.rpc("wallet_role").execute().value
             role = WalletRole(rawValue: raw) ?? .user
+            UserDefaults.standard.set(role.rawValue, forKey: Self.roleKey(id))
         } catch {
             // Keep the last known role; organizer RPCs re-check on the server anyway.
         }

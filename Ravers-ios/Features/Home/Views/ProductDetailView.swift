@@ -125,8 +125,9 @@ struct ProductDetailView: View {
         Task {
             defer { isAdding = false }
             do {
-                try await vault.add(product, size: selectedSize)
+                // Optimistic: confirm right away; the Vault already shows the item while the server saves it.
                 toastTick += 1
+                try await vault.add(product, size: selectedSize)
             } catch {
                 errorMessage = error.localizedDescription.isEmpty
                     ? "We couldn't add this to your Vault. Please try again." : error.localizedDescription
