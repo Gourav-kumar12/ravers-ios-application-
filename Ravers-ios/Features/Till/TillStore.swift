@@ -45,8 +45,79 @@ struct TillPayment: Decodable, Identifiable {
     let order_id: String
     let amount: Int
     let accepted_at: String
+    /// `posted` or `reversed`.
     let status: String
+    /// Only for supervisor / organizer roles.
+    let wallet_id: String?
     var id: String { payment_id }
+}
+
+/// `GET /events/{eid}/settlement`. fee = floor(net_collected * bps / 10000).
+struct TillSettlement: Decodable {
+    struct Totals: Decodable { let gross: Int; let reversed: Int; let net_collected: Int; let fee: Int; let payable: Int; let payments: Int }
+    struct Organizer: Decodable, Identifiable {
+        let organizer_id: String; let name: String; let gross: Int; let reversed: Int
+        let net_collected: Int; let fee: Int; let payable: Int; let payments: Int
+        var id: String { organizer_id }
+    }
+    let eid: Int
+    let fee_bps: Int
+    let organizers: [Organizer]?
+    let totals: Totals
+    let forfeited_total: Int
+}
+
+/// `POST /events/{eid}/close`.
+struct TillCloseResult: Decodable { let purses_closed: Int; let forfeited_total: Int; let already_closed: Bool? }
+
+/// The order whose payment outcome is unknown, kept on the phone (never the QR) until a definite answer,
+/// so a lost-but-committed payment can never be charged twice (Android `UnresolvedOrder`).
+struct UnresolvedOrder: Codable, Equatable {
+    let tillID: String
+    let orderID: String
+    let total: Int
+    let kid: UInt64
+    let ctr: UInt64
+}
+
+/// Result of `TillStore.checkUnresolvedOrder` (Android `OrderCheck`).
+enum OrderCheck {
+    case nothingUnresolved
+    case paid(TillPayment)
+    case refunded(TillPayment)
+    case notFound
+    case failed(String)
+}
+
+/// A till call that didn't return 2xx, or never reached the server.
+struct TillAPIError: Error {
+    enum Kind { case network, auth, server, declined }
+    let kind: Kind
+    let code: String?
+    /// The server's own message (for telling till 401s apart).
+    let serverMessage: String?
+    var status: Int = 0
+
+    /// The till's line for this failure (Android `TillMessages.forOutcome(Failure)` / `forCode`).
+    var message: String {
+        switch kind {
+        case .network: TillMessages.noConnection
+        case .auth:
+            switch serverMessage {
+            case "Till clock out of sync": TillMessages.tillClock
+            case "Bad till signature": TillMessages.tillSignature
+            default: TillMessages.signIn
+            }
+        case .server: TillMessages.server
+        case .declined: TillMessages.forCode(code ?? "INTERNAL")
+        }
+    }
+
+    static func from(_ error: Error) -> TillAPIError {
+        if let e = error as? TillAPIError { return e }
+        if error is URLError { return TillAPIError(kind: .network, code: nil, serverMessage: nil) }
+        return TillAPIError(kind: .server, code: nil, serverMessage: nil)
+    }
 }
 
 /// The till's own key: P-256, no user prompt (staff use it all night), kept on this device only.
@@ -87,16 +158,42 @@ enum TillKey {
 @MainActor
 @Observable
 final class TillStore {
-    enum SaleState: Equatable { case idle, processing, approved(String), declined(String), unknown(String) }
+    /// Where the charge screen is (Android `RedeemState`). `canRetry` re-sends the same QR and order id.
+    enum SaleState: Equatable {
+        case idle, processing
+        case approved(amount: Int, balance: Int?, replay: Bool)
+        case declined(String)
+        case failed(String)
+
+        var canRetry: Bool { if case .failed = self { return true }; return false }
+        var message: String {
+            switch self {
+            case .approved(_, _, let replay): replay ? TillMessages.replay : TillMessages.paid
+            case .declined(let m), .failed(let m): m
+            default: ""
+            }
+        }
+    }
+
+    /// Declines that settle the order: paid, paid and refunded, or the balance step after the order check.
+    private static let resolvingDeclines: Set<String> = ["ORDER_ALREADY_PAID", "ALREADY_REVERSED", "INSUFFICIENT_BALANCE"]
+    static let unresolvedCheckLimit = 100
 
     private(set) var assignments: [StaffAssignment] = []
     private(set) var sync: TillSync?
     private(set) var payments: [TillPayment] = []
+    private(set) var settlement: TillSettlement?
     private(set) var error: String?
     private(set) var busy = false
     var state: SaleState = .idle
-    /// The order being taken; kept until the server answers, so a retry can't charge twice.
+    /// The current order's id: kept until the order is paid (or a new one starts), so a retry can't charge twice.
     private(set) var orderID = TillStore.newOrderID()
+    /// The order whose outcome is unknown (also restored after a restart), or nil.
+    private(set) var unresolvedOrder: UnresolvedOrder?
+    var hasUnresolvedOrder: Bool { unresolvedOrder != nil }
+    /// The last QR sent, for RETRY (memory only).
+    private var lastQR: String?
+    private var lastTotal = 0
 
     private let defaults = UserDefaults.standard
     private var tillID: String? {
@@ -109,12 +206,33 @@ final class TillStore {
         defaults.set(d, forKey: "raverse.till.device_id")
         return d
     }
+    private static let unresolvedKey = "raverse.till.unresolved_order"
 
     var isRegistered: Bool { tillID != nil }
-    var isSupervisor: Bool { sync?.role == "supervisor" || sync?.role == "organizer" }
+    var role: String? { sync?.role }
+    var isSupervisor: Bool { role == "supervisor" || role == "organizer" }
+    var isOrganizer: Bool { role == "organizer" }
     var hasStaffRole: Bool { !assignments.isEmpty }
 
-    private static func newOrderID() -> String { "ord-" + UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "").prefix(24) }
+    init() { restoreUnresolvedOrder() }
+
+    private static func newOrderID() -> String { "o_" + UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "") }
+
+    /// Re-adopts this phone's unresolved order when it belongs to the till registered here.
+    private func restoreUnresolvedOrder() {
+        guard let till = tillID, let data = defaults.data(forKey: Self.unresolvedKey),
+              let order = try? JSONDecoder().decode(UnresolvedOrder.self, from: data), order.tillID == till else { return }
+        orderID = order.orderID
+        unresolvedOrder = order
+    }
+
+    private func saveUnresolved(_ order: UnresolvedOrder?) -> Bool {
+        guard let order else { defaults.removeObject(forKey: Self.unresolvedKey); unresolvedOrder = nil; return true }
+        guard let data = try? JSONEncoder().encode(order) else { return false }
+        defaults.set(data, forKey: Self.unresolvedKey)
+        unresolvedOrder = order
+        return true
+    }
 
     /// Staff assignments from `get_wallet_flags()`.
     func loadAssignments() async {
@@ -129,7 +247,9 @@ final class TillStore {
 
     // MARK: - Register and sync
 
-    func register(eid: Int, vendorID: String) async {
+    /// POST /tills/register, then sync. Refused while this till has an unresolved order. Nil when done.
+    func register(eid: Int, vendorID: String) async -> String? {
+        if unresolvedOrder != nil { return TillMessages.forCode(TillMessages.orderUnresolved) }
         busy = true
         defer { busy = false }
         do {
@@ -145,97 +265,247 @@ final class TillStore {
             ], signed: false)
             ServerClock.sync(serverTimeMs: r.server_time_ms)
             tillID = r.till_id
+            sync = nil
+            resetOrder()
+            // Another staff user's unresolved order on this phone (same till) carries on.
+            restoreUnresolvedOrder()
             error = nil
             await refresh()
+            return nil
         } catch {
-            self.error = (error as? LocalizedError)?.errorDescription ?? "Couldn't set up this till."
+            return TillAPIError.from(error).message
         }
     }
 
+    /// GET /tills/sync (till, event, menu, role, clock), then recent payments.
     func refresh() async {
         guard isRegistered else { return }
         do {
             let s: TillSync = try await send("GET", "/tills/sync")
             ServerClock.sync(serverTimeMs: s.server_time_ms)
             sync = s
-            struct P: Decodable { let payments: [TillPayment]? }
-            let p: P = try await send("GET", "/tills/payments", query: "limit=20")
-            payments = p.payments ?? []
             error = nil
-        } catch let e as WalletAPIError where e.code == "TILL_NOT_AUTHORISED" {
-            tillID = nil
-            sync = nil
-            error = e.message
+            _ = await loadPayments()
         } catch {
-            self.error = (error as? LocalizedError)?.errorDescription ?? "Couldn't sync the till."
+            let e = TillAPIError.from(error)
+            if e.code == "TILL_NOT_AUTHORISED", unresolvedOrder == nil { tillID = nil; sync = nil }
+            self.error = e.message
         }
     }
 
-    /// Forgets this till (e.g. moving to another bar). A new key is made on the next register.
-    func reset() {
+    /// Forgets this till (e.g. moving to another bar). False (and nothing changes) while an order is unresolved.
+    func unregister() -> Bool {
+        guard unresolvedOrder == nil else { return false }
         tillID = nil
         sync = nil
         payments = []
+        settlement = nil
+        resetOrder()
         TillKey.reset()
+        return true
+    }
+
+    // MARK: - Order
+
+    private func resetOrder() {
+        orderID = Self.newOrderID()
+        lastQR = nil
+        state = .idle
+    }
+
+    /// A new order (new id). False while a charge is in flight or the order is unresolved.
+    func newOrder() -> Bool {
+        guard state != .processing, unresolvedOrder == nil else { return false }
+        resetOrder()
+        return true
+    }
+
+    /// Drops the unresolved order, only when the cashier confirms the customer wasn't charged.
+    func abandonUnresolvedOrder() {
+        guard state != .processing, unresolvedOrder != nil else { return }
+        _ = saveUnresolved(nil)
+        resetOrder()
+    }
+
+    /// Looks the unresolved order up in recent payments. Paid or refunded settles it; not found leaves it.
+    func checkUnresolvedOrder() async -> OrderCheck {
+        guard let order = unresolvedOrder else { return .nothingUnresolved }
+        do {
+            let list = try await fetchPayments(limit: Self.unresolvedCheckLimit)
+            payments = Array(list.prefix(20))
+            guard let p = list.first(where: { $0.order_id == order.orderID }) else { return .notFound }
+            guard unresolvedOrder?.orderID == order.orderID else { return .nothingUnresolved }
+            _ = saveUnresolved(nil)
+            resetOrder()
+            return p.status == "reversed" ? .refunded(p) : .paid(p)
+        } catch {
+            return .failed(TillAPIError.from(error).message)
+        }
+    }
+
+    func dismissResult() {
+        switch state { case .idle, .processing: break; default: state = .idle }
     }
 
     // MARK: - Taking a payment
 
-    /// Charges `total` tokens from a payer QR. Checks the QR's amount locally first, like Android.
+    /// Charges `total` tokens from a payer QR. Format and amount are checked here first; the server repeats every check.
     func redeem(qr: String, total: Int) async {
         guard state != .processing else { return }
+        let code = qr.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard total > 0 else { state = .declined(TillMessages.forCode("EMPTY_ORDER")); return }
+        guard let p = QrPayload.parse(code) else { state = .declined(TillMessages.forCode("BAD_QR")); return }
+        guard p.amt == UInt64(total) else { state = .declined(TillMessages.forCode("AMOUNT_MISMATCH")); return }
+        lastQR = code
+        lastTotal = total
+        await perform(qr: code, total: total, kid: p.kid, ctr: p.ctr)
+    }
+
+    /// RETRY: re-sends the last attempt unchanged (same QR, same order id, same total).
+    func retry() async {
+        guard state != .processing, let qr = lastQR, let p = QrPayload.parse(qr) else { return }
+        await perform(qr: qr, total: lastTotal, kid: p.kid, ctr: p.ctr)
+    }
+
+    private func perform(qr: String, total: Int, kid: UInt64, ctr: UInt64) async {
+        guard let till = tillID else { state = .failed(TillMessages.signIn); return }
         state = .processing
-        struct Reply: Decodable { let status: String; let amount: Int?; let replay: Bool?; let code: String?; let message: String? }
+        let prior = unresolvedOrder.flatMap { $0.tillID == till && $0.orderID == orderID ? $0 : nil }
+        guard saveUnresolved(UnresolvedOrder(tillID: till, orderID: orderID, total: total, kid: kid, ctr: ctr)) else {
+            state = .declined(TillMessages.forCode(TillMessages.storageError))
+            return
+        }
+        struct Reply: Decodable {
+            let status: String; let payment_id: String?; let amount: Int?; let balance: Int?
+            let replay: Bool?; let code: String?; let message: String?
+        }
         do {
-            let r: Reply = try await send("POST", "/payments/redeem", body: ["qr": qr.trimmingCharacters(in: .whitespacesAndNewlines),
-                                                                             "order_total": total, "order_id": orderID])
-            if r.status == "APPROVED" {
-                state = .approved(r.replay == true ? "Already paid: \(r.amount ?? total) tokens" : "Paid \(r.amount ?? total) tokens")
+            let r: Reply = try await send("POST", "/payments/redeem", body: ["qr": qr, "order_total": total, "order_id": orderID],
+                                          timeout: 20)
+            switch r.status {
+            case "APPROVED":
+                _ = saveUnresolved(nil)
+                state = .approved(amount: r.amount ?? total, balance: r.balance, replay: r.replay == true)
                 orderID = Self.newOrderID()
-                await refresh()
-            } else {
-                state = .declined(WalletMessages.forCode(r.code, r.message) + " Nothing was taken.")
-                if r.code != "AMOUNT_MISMATCH" { orderID = Self.newOrderID() }
+                lastQR = nil
+                _ = await loadPayments()
+            case "DECLINED":
+                settle(declined: r.code ?? "INTERNAL", prior: prior)
+                state = .declined(TillMessages.forCode(r.code ?? "INTERNAL"))
+            default:
+                state = .failed(TillMessages.server)
             }
-        } catch let e as WalletAPIError where (400..<500).contains(e.status) {
-            state = .declined(e.message + " Nothing was taken.")
         } catch {
-            // Unknown outcome: keep the same order id so retrying can never charge twice.
-            state = .unknown("No connection. Retry: the same order can't be charged twice.")
+            let e = TillAPIError.from(error)
+            switch e.kind {
+            case .declined:
+                settle(declined: e.code ?? "INTERNAL", prior: prior)
+                state = .declined(e.message)
+            case .auth:
+                // 401s never reach the ledger.
+                settle(declined: "", prior: prior)
+                state = .failed(e.message)
+            case .network, .server:
+                // Outcome unknown: the order stays unresolved and keeps its id.
+                state = .failed(e.message)
+            }
         }
     }
 
-    func newSale() {
-        state = .idle
+    /// After a definite non-approval: clears the marker, or restores an earlier attempt still in doubt.
+    private func settle(declined code: String, prior: UnresolvedOrder?) {
+        if Self.resolvingDeclines.contains(code) || prior == nil { _ = saveUnresolved(nil) } else { _ = saveUnresolved(prior) }
+    }
+
+    // MARK: - Payments, refunds, organizer tools
+
+    private func fetchPayments(limit: Int) async throws -> [TillPayment] {
+        struct P: Decodable { let payments: [TillPayment]? }
+        let p: P = try await send("GET", "/tills/payments", query: "limit=\(min(max(limit, 1), 100))")
+        return p.payments ?? []
+    }
+
+    /// GET /tills/payments into `payments`. Nil when loaded, else the message.
+    @discardableResult
+    func loadPayments() async -> String? {
+        do {
+            payments = try await fetchPayments(limit: 20)
+            return nil
+        } catch {
+            return TillAPIError.from(error).message
+        }
     }
 
     /// Supervisor refund of a payment back to the payer's tokens. Nil when done.
     func refund(paymentID: String, pin: String, reason: String) async -> String? {
+        guard !pin.trimmingCharacters(in: .whitespaces).isEmpty else { return TillMessages.forCode("PIN_INVALID") }
+        busy = true
+        defer { busy = false }
         struct Reply: Decodable { let status: String }
         do {
-            let _: Reply = try await send("POST", "/payments/\(paymentID)/refund", body: ["supervisor_pin": pin, "reason": reason])
-            await refresh()
+            let _: Reply = try await send("POST", "/payments/\(paymentID.lowercased())/refund",
+                                          body: ["supervisor_pin": pin.trimmingCharacters(in: .whitespaces),
+                                                 "reason": reason.isEmpty ? "refund" : reason])
+            _ = await loadPayments()
             return nil
         } catch {
-            return (error as? LocalizedError)?.errorDescription ?? "Couldn't refund."
+            return TillAPIError.from(error).message
         }
     }
+
+    /// POST /wallets/{id}/freeze (organizer): every till declines the wallet. Nil when done.
+    func freeze(walletID: String, reason: String) async -> String? {
+        guard let id = UUID(uuidString: walletID)?.uuidString.lowercased() else { return TillMessages.forCode("BAD_QR") }
+        struct Reply: Decodable { let status: String }
+        do {
+            let _: Reply = try await send("POST", "/wallets/\(id)/freeze", body: ["reason": reason])
+            return nil
+        } catch {
+            return TillAPIError.from(error).message
+        }
+    }
+
+    /// GET /events/{eid}/settlement into `settlement`. Nil when loaded, else the message.
+    func loadSettlement(eid: Int) async -> String? {
+        do {
+            settlement = try await send("GET", "/events/\(eid)/settlement")
+            return nil
+        } catch {
+            return TillAPIError.from(error).message
+        }
+    }
+
+    /// POST /events/{eid}/close: stops payments and expires unspent tokens. Returns the line to show.
+    func closeEvent(eid: Int, force: Bool = false) async -> String {
+        do {
+            let r: TillCloseResult = try await send("POST", "/events/\(eid)/close", body: force ? ["force": true] : [:])
+            return "Event closed. \(Fmt.rupees(r.forfeited_total)) in unspent tokens expired across \(r.purses_closed) wallets."
+        } catch {
+            let e = TillAPIError.from(error)
+            return e.kind == .declined && e.code == "BAD_REQUEST" ? "You can close the event after it has ended." : e.message
+        }
+    }
+
+    /// The payer's wallet id from a scanned QR (organizer block), or nil for a malformed code.
+    static func walletID(fromQR qr: String) -> String? { QrPayload.parse(qr)?.wid.uuidString.lowercased() }
 
     // MARK: - Transport
 
     private func send<T: Decodable>(_ method: String, _ path: String, query: String? = nil, body: [String: Any]? = nil,
-                                    signed: Bool = true) async throws -> T {
+                                    signed: Bool = true, timeout: TimeInterval = 15) async throws -> T {
         let client = try SupabaseManager.shared.makeClient()
-        let session = try await client.auth.session
+        guard let session = try? await client.auth.session else {
+            throw TillAPIError(kind: .auth, code: "UNAUTHENTICATED", serverMessage: nil, status: 401)
+        }
         guard let root = URL(string: Bundle.main.infoDictionary?["SUPABASE_URL"] as? String ?? ""), root.scheme == "https",
               let url = URL(string: root.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
                             + "/functions/v1/till" + path + (query.map { "?\($0)" } ?? "")) else {
-            throw WalletAPIError(code: "UNAUTHENTICATED", message: "Sign in again.", status: 401)
+            throw TillAPIError(kind: .auth, code: "UNAUTHENTICATED", serverMessage: nil, status: 401)
         }
         let bodyData = try body.map { try JSONSerialization.data(withJSONObject: $0) } ?? Data()
         var request = URLRequest(url: url)
         request.httpMethod = method
-        request.timeoutInterval = 15
+        request.timeoutInterval = timeout
         request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue(Bundle.main.infoDictionary?["SUPABASE_ANON_KEY"] as? String ?? "", forHTTPHeaderField: "apikey")
         if body != nil {
@@ -243,7 +513,7 @@ final class TillStore {
             request.httpBody = bodyData
         }
         if signed {
-            guard let till = tillID else { throw WalletAPIError(code: "TILL_NOT_AUTHORISED", message: "Set up this till first.", status: 403) }
+            guard let till = tillID else { throw TillAPIError(kind: .auth, code: nil, serverMessage: nil, status: 401) }
             if ServerClock.nowSeconds == nil {
                 let w: WalletSnapshot? = try? await WalletAPI.call("GET", "/wallet")
                 ServerClock.sync(serverTimeMs: w?.server_time_ms)
@@ -256,13 +526,24 @@ final class TillStore {
             request.setValue("\(ts)", forHTTPHeaderField: "x-till-ts")
             request.setValue(sig.base64EncodedString(), forHTTPHeaderField: "x-till-sig")
         }
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch {
+            throw TillAPIError(kind: .network, code: nil, serverMessage: nil)
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             let e = try? JSONDecoder().decode(TillErrorBody.self, from: data)
-            throw WalletAPIError(code: e?.code, message: WalletMessages.forCode(e?.code, e?.message), status: status)
+            let kind: TillAPIError.Kind = status == 401 ? .auth : (status >= 500 || e?.code == nil ? .server : .declined)
+            throw TillAPIError(kind: kind, code: e?.code, serverMessage: e?.message, status: status)
         }
-        return try JSONDecoder().decode(T.self, from: data)
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            throw TillAPIError(kind: .server, code: nil, serverMessage: nil, status: status)
+        }
     }
 }
 

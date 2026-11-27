@@ -245,3 +245,92 @@ enum ServerClock {
         return UInt64(ms / 1000)
     }
 }
+
+// MARK: - Decoding (till and admin checks, Android QrPayload.parse)
+
+extension Base45 {
+    /// Nil for a string that isn't valid Base45.
+    static func decode(_ text: String) -> Data? {
+        let lookup = Dictionary(uniqueKeysWithValues: Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:").enumerated().map { ($1, $0) })
+        let chars = Array(text)
+        guard chars.count % 3 != 1 else { return nil }
+        var out = Data()
+        var i = 0
+        while i < chars.count {
+            let n = min(3, chars.count - i)
+            var value = 0
+            var factor = 1
+            for j in 0..<n {
+                guard let d = lookup[chars[i + j]] else { return nil }
+                value += d * factor
+                factor *= 45
+            }
+            if n == 3 {
+                guard value <= 0xffff else { return nil }
+                out.append(UInt8(value >> 8)); out.append(UInt8(value & 0xff))
+            } else {
+                guard value <= 0xff else { return nil }
+                out.append(UInt8(value))
+            }
+            i += n
+        }
+        return out
+    }
+}
+
+extension Cbor {
+    /// Decodes the subset the QR uses (uint, bytes, array). Nil on anything else or trailing bytes.
+    static func decode(_ data: Data) -> Item? {
+        let b = [UInt8](data)
+        var i = 0
+        func read(_ depth: Int) -> Item? {
+            guard depth < 4, i < b.count else { return nil }
+            let major = b[i] >> 5
+            let info = b[i] & 0x1f
+            i += 1
+            var v: UInt64
+            switch info {
+            case 0..<24: v = UInt64(info)
+            case 24, 25, 26, 27:
+                let n = 1 << Int(info - 24)
+                guard i + n <= b.count else { return nil }
+                v = 0
+                for k in 0..<n { v = v << 8 | UInt64(b[i + k]) }
+                i += n
+            default: return nil
+            }
+            switch major {
+            case 0: return .uint(v)
+            case 2:
+                guard v <= UInt64(b.count - i) else { return nil }
+                let bytes = Data(b[i..<(i + Int(v))])
+                i += Int(v)
+                return .bytes(bytes)
+            case 4:
+                guard v <= 16 else { return nil }
+                var items: [Item] = []
+                for _ in 0..<v { guard let item = read(depth + 1) else { return nil }; items.append(item) }
+                return .array(items)
+            default: return nil
+            }
+        }
+        guard let item = read(0), i == b.count else { return nil }
+        return item
+    }
+}
+
+extension QrPayload {
+    /// Parses a scanned "RVR1:" code (format only; the signature is checked by the server). Nil when malformed.
+    static func parse(_ qr: String) -> QrPayload? {
+        let text = qr.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.hasPrefix(prefix), let raw = Base45.decode(String(text.dropFirst(prefix.count))),
+              case .array(let items)? = Cbor.decode(raw), items.count == 8 else { return nil }
+        func uint(_ i: Int) -> UInt64? { if case .uint(let v) = items[i] { return v }; return nil }
+        guard uint(0) == 1, let eid = uint(1), case .bytes(let w) = items[2], w.count == 16,
+              let kid = uint(3), let ctr = uint(4), let amt = uint(5), let ts = uint(6),
+              case .bytes(let sig) = items[7], sig.count == 64 else { return nil }
+        let u = [UInt8](w)
+        let wid = UUID(uuid: (u[0], u[1], u[2], u[3], u[4], u[5], u[6], u[7], u[8], u[9], u[10], u[11], u[12], u[13], u[14], u[15]))
+        return QrPayload(eid: eid, wid: wid, kid: kid, ctr: ctr, amt: amt, ts: ts)
+    }
+}

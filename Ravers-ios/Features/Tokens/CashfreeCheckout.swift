@@ -26,7 +26,7 @@ final class CashfreeCheckout: NSObject {
         var errorDescription: String? {
             switch self {
             case .sdkUnavailable: return "In-app payments are unavailable in this build."
-            case .presenterUnavailable: return "Unable to present the payment screen."
+            case .presenterUnavailable: return "Couldn't open the payment screen. Try again."
             case .cancelled:      return "Payment was cancelled."
             }
         }

@@ -127,7 +127,7 @@ enum GatewayCheckout {
             return .paid
         case "failed":
             UserDefaults.standard.removeObject(forKey: key(ref))
-            return .failed("The payment didn't go through. You have not been charged.")
+            return .failed(r.code.map { WalletMessages.forCode($0, nil) } ?? "Payment didn't go through. Try again.")
         default:
             return .pending
         }

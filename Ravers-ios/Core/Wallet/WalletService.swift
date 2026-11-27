@@ -47,6 +47,20 @@ struct WalletSnapshot: Codable {
 
 struct KeyRegistration: Decodable { let kid: Int64; let wallet_id: String; let server_time_ms: Int64? }
 
+/// One row of `GET /wallet/admin/receipts` (this admin's recent receipts, newest first).
+struct AdminReceipt: Decodable, Identifiable, Hashable {
+    let id: String
+    let amount: Int
+    let order_id: String?
+    let accepted_at: String
+}
+
+/// `GET /wallet/config`: which gateway the server pays through.
+struct GatewayConfigReply: Decodable {
+    let gateway_mode: String?
+    let token_loads_enabled: Bool?
+}
+
 struct AdminReceiveResult: Decodable {
     let ok: Bool?
     let status: String?
@@ -118,27 +132,84 @@ enum WalletAPI {
     }
 }
 
+/// User-facing wallet messages, word for word with Android `features/wallet/WalletStore.kt` WalletMessages.
 enum WalletMessages {
+    static let network = "No connection. Check your internet and try again."
+    static let sessionExpired = "Your session expired. Sign in again."
+    static let server = "Something went wrong on our side. Try again in a moment."
+    static let receiveCheckReceived = "Not confirmed. Check Received for this payment before asking for a new code."
+    static let receiveUnconfirmed =
+        "Not confirmed. It may have gone through: retry with the same code, or check Received before asking for a new one."
+    /// A receive with no party chosen (never sent).
+    static let receiveNoParty = "Choose a party first."
+
     static func forCode(_ code: String?, _ message: String?) -> String {
+        guard let code else { return message ?? server }
         switch code {
-        case "INSUFFICIENT_FUNDS", "INSUFFICIENT_BALANCE": "Not enough tokens. Load more and try again."
-        case "WALLET_FROZEN": "This wallet is frozen. Contact support."
-        case "WALLET_DISABLED": "Rave Tokens aren't available on your account yet."
-        case "TOKEN_LOADS_OFF": "Loading tokens is paused right now."
-        case "TOPUP_INVALID": "Load between ₹100 and ₹10,000."
-        case "PHONE_REQUIRED": "Add your phone number to load tokens."
-        case "EXPIRED": "That QR has expired. Ask them to make a new one."
-        case "CODE_USED": "That QR was already used."
-        case "BAD_SIGNATURE", "BAD_QR": "That isn't a valid RAVERS payment QR."
-        case "AMOUNT_MISMATCH": "The amount doesn't match the payer's QR."
-        case "WRONG_EVENT", "EVENT_CLOSED", "PARTY_CLOSED": "This party isn't taking payments."
-        case "NOT_ADMIN", "FORBIDDEN": "Only party admins can take payments."
-        case "RATE_LIMITED": "Too many tries. Wait a moment and try again."
-        case "SOLD_OUT": "This pass is sold out."
-        case "PRICE_MISMATCH": "The price changed. Go back and try again."
-        case "ORDER_ALREADY_PAID": "This is already paid."
-        case "UNAUTHENTICATED": "Sign in again."
-        default: message ?? "Something went wrong. Please try again."
+        case "WALLET_DISABLED": return "The wallet isn't available yet."
+        case "WALLET_FROZEN", "FROZEN": return "Your wallet is blocked. Contact support."
+        case "EVENT_CLOSED": return "This event is closed."
+        case "TOPUP_INVALID": return "That load couldn't be completed."
+        case "RATE_LIMITED": return "Too many attempts, wait a moment."
+        case "NOT_FOUND": return "Not found."
+        case "PRICE_MISMATCH": return "Prices changed. Refresh and try again."
+        case "TOKEN_LOADS_OFF": return "Loading Rave Tokens isn't available right now."
+        case "PHONE_REQUIRED": return "Add your mobile number to pay."
+        case "INSUFFICIENT_FUNDS", "INSUFFICIENT_BALANCE": return "Not enough Rave Tokens."
+        case "NOT_ADMIN", "FORBIDDEN": return "Only RAVERS.IN admins can receive tokens."
+        case "NOT_ELIGIBLE": return "That account can't be made an admin."
+        case "PARTY_CLOSED": return "This party isn't taking payments."
+        case "SOLD_OUT": return "This pass just sold out."
+        case "PARTY_UNAVAILABLE": return "This party isn't taking bookings right now."
+        case "UNAUTHENTICATED": return sessionExpired
+        // Pay QR declines (admin Receive Tokens): the till's wording.
+        case "CODE_USED", "EXPIRED", "AMOUNT_MISMATCH", "BAD_QR", "BAD_SIGNATURE", "WRONG_EVENT", "ORDER_ALREADY_PAID":
+            return TillMessages.forCode(code)
+        case "BAD_REQUEST": return message ?? "Check the details and try again."
+        default: return message ?? "Something went wrong (\(code))."
+        }
+    }
+
+    /// Admin Receive Tokens declines: as `forCode`, but a blocked wallet is the payer's, not the admin's.
+    static func forReceiveCode(_ code: String?, _ message: String?) -> String {
+        code == "WALLET_FROZEN" ? "This wallet is blocked." : forCode(code, message)
+    }
+}
+
+/// The till's lines (Android `features/till/TillStore.kt` TillMessages, CONTRACT section 4).
+enum TillMessages {
+    static let noConnection = "No connection — payment not taken"
+    static let replay = "Already paid ✓"
+    static let paid = "Paid ✓"
+    static let tillClock = "Till clock is out of sync — check the phone's date and time, then retry"
+    static let tillSignature = "This till needs to be registered again"
+    static let signIn = "Sign in again to use the till"
+    static let server = "Server error — payment not confirmed. Retry"
+    static let orderUnresolved = "ORDER_UNRESOLVED"
+    static let storageError = "STORAGE_ERROR"
+
+    static func forCode(_ code: String) -> String {
+        switch code {
+        case "INSUFFICIENT_BALANCE": "Not enough tokens for this event"
+        case "CODE_USED": "This code was already used"
+        case "EXPIRED": "Code expired — ask for a new one"
+        case "AMOUNT_MISMATCH": "Amount doesn't match the order"
+        case "WALLET_FROZEN": "Wallet blocked"
+        case "BAD_SIGNATURE", "BAD_QR": "Not a valid RAVERS code"
+        case "EVENT_CLOSED": "Event closed"
+        case "WRONG_EVENT": "Code is for another event"
+        case "ORDER_ALREADY_PAID": "Order already paid"
+        case "RATE_LIMITED": "Too many scans, wait a moment"
+        case "ALREADY_REVERSED": "This payment was refunded"
+        case "TILL_NOT_AUTHORISED": "This till isn't authorised for the event"
+        case "WALLET_DISABLED": "The wallet isn't enabled for you"
+        case "PIN_INVALID": "Wrong supervisor PIN"
+        case "PIN_LOCKED": "Too many wrong PINs. Try again in 15 minutes"
+        case "REVERSAL_NOT_ALLOWED": "This payment can't be refunded"
+        case "EMPTY_ORDER": "Add items to the order first"
+        case orderUnresolved: "The last payment isn't confirmed yet. Check recent payments first"
+        case storageError: "Couldn't save on this phone — payment not taken"
+        default: "Payment not taken (\(code))"
         }
     }
 }

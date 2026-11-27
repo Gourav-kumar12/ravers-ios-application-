@@ -173,6 +173,9 @@ private struct PaymentView: View {
     @State private var isPlacing = false
     @State private var errorTitle = "Couldn't place order"
     @State private var errorMessage: String?
+    @State private var gatewayMode = GatewayConfig.mode
+    /// The simulated "RAVERS.IN Pay" sheet (dummy gateway, debug builds only).
+    @State private var testPhase: TestPaymentPhase?
 
     private var total: Int { items.reduce(0) { $0 + $1.total } }
     private var tokenOption: CheckoutTokenOption? {
@@ -210,8 +213,19 @@ private struct PaymentView: View {
                 }
             }
             CheckoutGatewayChoice(tokens: tokenOption, tokensSelected: $tokensSelected, enabled: !isPlacing)
+            if !payingWithTokens && GatewayConfig.showsTestModeCopy(gatewayMode) {
+                Text(CheckoutCopy.testModeNote).rvStyle(RvType.bodyS).foregroundStyle(Rv.textDim)
+            }
         }
+        .overlay {
+            if let testPhase {
+                TestPaymentGateway(amount: total, phase: testPhase, onPay: { Task { await payTest() } },
+                                   onCancel: { if !isPlacing { self.testPhase = nil } })
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: testPhase)
         .task { await wallet.refresh() }
+        .task { gatewayMode = await GatewayConfig.refresh() }
         .alert(errorTitle, isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(errorMessage ?? "") }
@@ -219,6 +233,17 @@ private struct PaymentView: View {
 
     private func proceed() async {
         guard !isPlacing, enabled else { return }
+        if !payingWithTokens {
+            // Card / UPI: the dummy gateway keeps the simulated sheet; Cashfree pays for real.
+            switch GatewayConfig.payAction(await GatewayConfig.current()) {
+            case .simulated: testPhase = .review; return
+            case .unreachable:
+                errorTitle = "Couldn't place order"
+                errorMessage = CheckoutCopy.paymentsUnreachable
+                return
+            case .gateway: break
+            }
+        }
         isPlacing = true
         errorMessage = nil
         defer { isPlacing = false }
@@ -268,6 +293,28 @@ private struct PaymentView: View {
         }
     }
 
+    /// Simulated payment: approve after a short "processing" beat, saving the order meanwhile.
+    private func payTest() async {
+        guard !isPlacing else { return }
+        isPlacing = true
+        errorMessage = nil
+        testPhase = .processing
+        defer { isPlacing = false }
+        do {
+            try await Task.sleep(for: testPaymentProcessing)
+            let order = try await vault.placeOrder(id: requestID, items: items, address: address,
+                                                   paymentMethod: "upi", fromVault: fromVault)
+            testPhase = .approved
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            try? await Task.sleep(for: testPaymentApproved)
+            testPhase = nil
+            onPlaced(order)
+        } catch {
+            testPhase = nil
+            fail("Couldn't place order", error, fallback: "We couldn't save your order. Please try again.")
+        }
+    }
+
     private func fail(_ title: String, _ error: Error, fallback: String) {
         UINotificationFeedbackGenerator().notificationOccurred(.error)
         errorTitle = title
@@ -289,7 +336,7 @@ private struct OrderConfirmedView: View {
             symbol: "checkmark", eyebrow: "// Order placed", title: "ORDER PLACED",
             message: paidWithTokens ? "Paid with Rave Tokens. Track your items and delivery under Vault → Orders."
                 : order.paymentStatus == "paid" ? "Payment received. Track your items and delivery under Vault → Orders."
-                : "Your order is saved. Track your items and delivery under Vault → Orders.",
+                : "Test payment approved. No money was charged. Track your items and delivery under Vault → Orders.",
             buttonTitle: "VIEW MY ORDERS", onDone: onFinish
         ) {
             CheckoutReceiptRow(label: "Order") {
@@ -298,8 +345,8 @@ private struct OrderConfirmedView: View {
             RvDivider()
             CheckoutReceiptRow(label: "Payment") {
                 Text(paidWithTokens ? "PAID · \(CheckoutCopy.tokens(order.total)) TOKENS"
-                     : order.paymentStatus == "paid" ? "PAID" : "PENDING")
-                    .rvStyle(RvType.monoS).foregroundStyle(order.paymentStatus == "paid" ? Rv.success : Rv.warning)
+                     : order.paymentStatus == "paid" ? "PAID" : "TEST · APPROVED")
+                    .rvStyle(RvType.monoS).foregroundStyle(Rv.success)
             }
             RvDivider()
             CheckoutReceiptRow(label: "Total") { PriceText(amount: order.total) }

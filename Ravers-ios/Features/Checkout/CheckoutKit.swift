@@ -17,6 +17,8 @@ enum CheckoutCopy {
     static let paymentFailedTitle = "Payment failed"
     static let tokenPayFailedTitle = "Couldn't pay with Rave Tokens"
     static let confirmingPayment = "Confirming your payment…"
+    static let paymentsUnreachable = "Couldn't reach payments. Try again."
+    static let testModeNote = "Test mode: payments are simulated until a payment gateway is connected. No money is charged."
 
     static func tokens(_ n: Int) -> String { Fmt.number(n) }
 }
@@ -408,5 +410,138 @@ struct QuantityStepper: View {
         }
         .background(RoundedRectangle(cornerRadius: RvRadius.s).fill(Rv.surface0))
         .overlay(RoundedRectangle(cornerRadius: RvRadius.s).stroke(Rv.border))
+    }
+}
+
+
+// MARK: - Gateway mode (Android PendingPayments.kt)
+
+/// Which gateway the server pays card / UPI through (`GET /wallet/config` gateway_mode).
+enum GatewayMode: String {
+    /// Simulated payments: the test-mode flow and copy. Also no mode or an unknown one.
+    case dummy
+    /// Cashfree sandbox or production: real checkout, no test-mode copy.
+    case cashfree
+
+    static func parse(_ raw: String?) -> GatewayMode {
+        raw == "cashfree_sandbox" || raw == "cashfree_production" ? .cashfree : .dummy
+    }
+}
+
+/// What a card / UPI pay tap does for a gateway mode.
+enum PayAction { case simulated, gateway, unreachable }
+
+@MainActor
+enum GatewayConfig {
+    /// Release builds never run the simulated checkout or show test-mode copy: a server left on the dummy
+    /// gateway reads as "payments unreachable" instead of handing out free orders and passes.
+    #if DEBUG
+    static let simulatedAllowed = true
+    #else
+    static let simulatedAllowed = false
+    #endif
+
+    private static let key = "raverse.gateway.mode.v1"
+
+    /// The last known mode (cached on this phone), nil until known.
+    static var mode: GatewayMode? { UserDefaults.standard.string(forKey: key).flatMap(GatewayMode.init(rawValue:)) }
+
+    /// GET /wallet/config; returns the mode, or the last known one when it can't be fetched.
+    @discardableResult
+    static func refresh() async -> GatewayMode? {
+        if let r: GatewayConfigReply = try? await WalletAPI.call("GET", "/wallet/config") {
+            UserDefaults.standard.set(GatewayMode.parse(r.gateway_mode).rawValue, forKey: key)
+        }
+        return mode
+    }
+
+    static func current() async -> GatewayMode? {
+        if let mode { return mode }
+        return await refresh()
+    }
+
+    static func payAction(_ mode: GatewayMode?) -> PayAction {
+        switch mode {
+        case .dummy: simulatedAllowed ? .simulated : .unreachable
+        case .cashfree: .gateway
+        // Never fall back to a simulated payment when the mode isn't known.
+        case nil: .unreachable
+        }
+    }
+
+    /// The "Test mode" copy: shown unless the gateway is Cashfree (and never in release builds).
+    static func showsTestModeCopy(_ mode: GatewayMode?) -> Bool { simulatedAllowed && mode != .cashfree }
+}
+
+// MARK: - Test payment (no gateway yet)
+
+enum TestPaymentPhase { case review, processing, approved }
+
+/// Simulated gateway time, so the flow feels like a real payment.
+let testPaymentProcessing: Duration = .milliseconds(1400)
+/// How long "approved" shows before the confirmation screen.
+let testPaymentApproved: Duration = .milliseconds(900)
+
+/// Stand-in for a payment gateway (Android TestPaymentGateway): review → processing → approved, charging
+/// nothing. The caller saves the order or booking while it shows "processing". A scrim plus a bottom panel.
+struct TestPaymentGateway: View {
+    let amount: Int
+    let phase: TestPaymentPhase
+    let onPay: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Rv.scrim.ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { if phase == .review { onCancel() } }
+                .accessibilityHidden(true)
+            VStack(spacing: RvSpace.l) {
+                HStack(spacing: RvSpace.s) {
+                    RvChip("Test mode", background: Rv.warning.opacity(0.16), color: Rv.warning)
+                    Eyebrow("RAVERS.IN Pay")
+                }
+                Group {
+                    switch phase {
+                    case .review:
+                        VStack(spacing: RvSpace.l) {
+                            PriceText(amount: amount, style: RvType.displayL)
+                            Text("Payments are simulated until a gateway is connected. Tapping Pay approves this instantly and charges nothing.")
+                                .rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted).multilineTextAlignment(.center)
+                            RvButton("PAY \(Fmt.rupees(amount))", symbol: "lock.fill", action: onPay)
+                            RvButton("Cancel", variant: .ghost, height: 48, action: onCancel)
+                        }
+                    case .processing:
+                        VStack(spacing: RvSpace.l) {
+                            RvLoader(barWidth: 5, height: 36)
+                            Text("PROCESSING PAYMENT…").rvStyle(RvType.eyebrow).foregroundStyle(Rv.text)
+                            Text("Don't close the app.").rvStyle(RvType.bodyS).foregroundStyle(Rv.textDim)
+                        }
+                    case .approved:
+                        VStack(spacing: RvSpace.l) {
+                            Image(systemName: "checkmark").font(.system(size: 30, weight: .bold)).foregroundStyle(Rv.success)
+                                .frame(width: 72, height: 72)
+                                .background(Circle().fill(Rv.success.opacity(0.14)))
+                                .overlay(Circle().stroke(Rv.success.opacity(0.5)))
+                                .accessibilityHidden(true)
+                            Text("PAYMENT APPROVED").rvStyle(RvType.displayS).foregroundStyle(Rv.text)
+                            Text("Test payment · no money charged").rvStyle(RvType.monoS).foregroundStyle(Rv.textDim)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .transition(.opacity)
+                .animation(.easeInOut(duration: 0.2), value: phase)
+            }
+            .padding(.horizontal, RvSpace.gutter).padding(.vertical, RvSpace.xl)
+            .frame(maxWidth: checkoutMaxWidth)
+            .background(UnevenRoundedRectangle(topLeadingRadius: RvRadius.l, topTrailingRadius: RvRadius.l).fill(Rv.surface)
+                .ignoresSafeArea(edges: .bottom))
+            .overlay(UnevenRoundedRectangle(topLeadingRadius: RvRadius.l, topTrailingRadius: RvRadius.l).stroke(Rv.border)
+                .ignoresSafeArea(edges: .bottom))
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isModal)
+        }
+        .transition(.opacity)
     }
 }

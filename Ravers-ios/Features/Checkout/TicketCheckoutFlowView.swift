@@ -57,6 +57,9 @@ private struct BookingForm: View {
     @State private var quantity = 1
     @State private var isBooking = false
     @State private var errorMessage: String?
+    @State private var gatewayMode = GatewayConfig.mode
+    /// The simulated "RAVERS.IN Pay" sheet (dummy gateway, debug builds only).
+    @State private var testPhase: TestPaymentPhase?
 
     init(event: Event, tiers: [Pass], initialTierID: String?, onFinish: @escaping () -> Void, onBooked: @escaping (Ticket) -> Void) {
         self.event = event; self.tiers = tiers; self.onFinish = onFinish; self.onBooked = onBooked
@@ -135,9 +138,20 @@ private struct BookingForm: View {
                 }
             }
             CheckoutGatewayChoice(tokens: tokenOption, tokensSelected: $tokensSelected, enabled: !isBooking)
+            if !payingWithTokens && GatewayConfig.showsTestModeCopy(gatewayMode) {
+                Text(CheckoutCopy.testModeNote).rvStyle(RvType.bodyS).foregroundStyle(Rv.textDim)
+            }
             if let errorMessage { RvBanner(message: errorMessage) }
         }
-        .interactiveDismissDisabled(isBooking)
+        .overlay {
+            if let testPhase {
+                TestPaymentGateway(amount: price, phase: testPhase, onPay: { Task { await payTest() } },
+                                   onCancel: { if !isBooking { self.testPhase = nil } })
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: testPhase)
+        .task { gatewayMode = await GatewayConfig.refresh() }
+        .interactiveDismissDisabled(isBooking || testPhase != nil)
         .onChange(of: selectedTierID) { _, _ in requestID = UUID() }
         .onChange(of: qty) { _, _ in requestID = UUID() }
         .task { await wallet.refresh() }
@@ -145,6 +159,14 @@ private struct BookingForm: View {
 
     private func proceed() async {
         guard !isBooking, enabled, let tier = selectedTier else { return }
+        if !payingWithTokens {
+            // Card / UPI: the dummy gateway keeps the simulated sheet; Cashfree pays for real.
+            switch GatewayConfig.payAction(await GatewayConfig.current()) {
+            case .simulated: testPhase = .review; return
+            case .unreachable: errorMessage = CheckoutCopy.paymentsUnreachable; return
+            case .gateway: break
+            }
+        }
         isBooking = true
         errorMessage = nil
         defer { isBooking = false }
@@ -187,6 +209,27 @@ private struct BookingForm: View {
         }
     }
 
+    /// Simulated payment: approve after a short "processing" beat, saving the booking meanwhile.
+    private func payTest() async {
+        guard !isBooking, !hasEnded, let tier = selectedTier else { return }
+        isBooking = true
+        errorMessage = nil
+        testPhase = .processing
+        defer { isBooking = false }
+        do {
+            try await Task.sleep(for: testPaymentProcessing)
+            let booked = try await vault.bookTicket(id: requestID, event: event, tier: tier, quantity: qty)
+            testPhase = .approved
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            try? await Task.sleep(for: testPaymentApproved)
+            testPhase = nil
+            onBooked(booked)
+        } catch {
+            testPhase = nil
+            reject((error as? LocalizedError)?.errorDescription ?? "We couldn't save your booking. Please try again.")
+        }
+    }
+
     private func reject(_ message: String) {
         UINotificationFeedbackGenerator().notificationOccurred(.error)
         errorMessage = message
@@ -202,7 +245,7 @@ private struct BookingSavedView: View {
             symbol: "ticket.fill", eyebrow: "// Booking confirmed", title: "YOU'RE ON THE LIST",
             message: saved.paymentMethod == "tokens" ? "Paid with Rave Tokens. Your pass is saved in Vault → Passes."
                 : saved.paymentStatus == "paid" ? "Payment received. Your pass is saved in Vault → Passes."
-                : "Your booking is saved in Vault → Passes.",
+                : "Test payment approved. No money was charged. Your booking is saved in Vault → Passes.",
             buttonTitle: "VIEW MY PASS", onDone: onCompleted
         ) {
             CheckoutReceiptRow(label: "Booking") {

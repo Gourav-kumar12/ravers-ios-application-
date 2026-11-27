@@ -130,7 +130,7 @@ final class WalletStore {
         do {
             switch try await GatewayCheckout.payTopup(amount: amount, phone: phone) {
             case .paid: await refresh(); return nil
-            case .pending: await refresh(); return "Your payment is still confirming. Tokens appear as soon as the bank confirms."
+            case .pending: await refresh(); return "Your last load is still processing. We'll update it shortly."
             case .failed(let m): return m
             }
         } catch {
@@ -140,21 +140,45 @@ final class WalletStore {
 
     // MARK: - Taking payments (party admins)
 
-    /// `POST /wallet/admin/receive`: takes `amount` from a payer QR at party `eid`. Returns the result line.
-    func receive(qr: String, amount: Int, eid: Int) async -> (ok: Bool, message: String) {
-        let hash = SHA256.hash(data: Data(qr.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+    /// Outcome of an admin receive (Android `ReceiveResult`). Only `.declined` means nothing was taken.
+    enum ReceiveResult: Equatable {
+        case approved(amount: Int, replay: Bool)
+        case declined(String)
+        /// No reply (offline, timeout, 5xx): the receipt may have committed. Retry the same code or check Received.
+        case unknown(String)
+    }
+
+    /// This admin's recent receipts (`GET /wallet/admin/receipts`), newest first.
+    private(set) var receipts: [AdminReceipt] = []
+
+    /// "rcv-" + the first 32 hex digits of SHA-256(qr): the same code gives the same id, so a retry replays.
+    static func receiveOrderID(_ qr: String) -> String {
+        "rcv-" + SHA256.hash(data: Data(qr.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// `POST /wallet/admin/receive`: takes `amount` from a payer QR at party `eid`.
+    func receive(qr: String, amount: Int, eid: Int) async -> ReceiveResult {
+        guard amount > 0 else { return .declined("Enter an amount") }
+        guard eid > 0 else { return .declined(WalletMessages.receiveNoParty) }
         do {
             let r: AdminReceiveResult = try await WalletAPI.call("POST", "/wallet/admin/receive", body: [
-                "qr": qr, "amount": amount, "order_id": "rcv-\(hash)", "eid": eid,
+                "qr": qr, "amount": amount, "order_id": Self.receiveOrderID(qr), "eid": eid,
             ])
-            if r.status == "APPROVED" {
-                return (true, r.replay == true ? "Already taken: \(r.amount ?? amount) tokens." : "Took \(r.amount ?? amount) tokens.")
-            }
-            return (false, WalletMessages.forCode(r.code, r.message) + " Nothing was taken.")
+            if r.status == "APPROVED" { return .approved(amount: r.amount ?? amount, replay: r.replay == true) }
+            return .declined(WalletMessages.forReceiveCode(r.code ?? "BAD_REQUEST", r.message))
         } catch let e as WalletAPIError {
-            return (false, e.message + (e.status >= 400 && e.status < 500 ? " Nothing was taken." : ""))
+            // A 401 never got past auth: nothing can have been taken. A 5xx may have committed.
+            if e.status == 401 { return .declined(WalletMessages.sessionExpired) }
+            if e.status >= 500 || e.status == 0 { return .unknown(WalletMessages.receiveUnconfirmed) }
+            return .declined(WalletMessages.forReceiveCode(e.code ?? "BAD_REQUEST", e.code == nil ? e.message : nil))
         } catch {
-            return (false, "Couldn't reach the server. Check the payer's history before trying again.")
+            return .unknown(WalletMessages.receiveUnconfirmed)
         }
+    }
+
+    /// `GET /wallet/admin/receipts` into `receipts`.
+    func loadReceipts() async {
+        struct Reply: Decodable { let receipts: [AdminReceipt]? }
+        if let r: Reply = try? await WalletAPI.call("GET", "/wallet/admin/receipts") { receipts = r.receipts ?? [] }
     }
 }

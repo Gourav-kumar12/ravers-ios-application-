@@ -37,7 +37,14 @@ struct PayFlowView: View {
 
     private var amount: Int { Int(amountText) ?? 0 }
     private var tooMuch: Bool { amount > wallet.balance }
-    private var isReady: Bool { wallet.balance > 0 && !wallet.isFrozen }
+    private var isReady: Bool { notReadyReason == nil }
+    /// Why this phone can't pay yet, in Android's words (`WalletMessages.forReason`); nil when ready.
+    private var notReadyReason: String? {
+        if wallet.snapshot == nil { return "Load Rave Tokens to get started." }
+        if wallet.isFrozen { return "Your wallet is blocked. Contact support." }
+        if wallet.balance <= 0 { return "No Rave Tokens left for this event. Load some first." }
+        return nil
+    }
 
     var body: some View {
         Group {
@@ -61,10 +68,10 @@ struct PayFlowView: View {
                 VStack(spacing: RvSpace.l) {
                     VStack(alignment: .leading, spacing: RvSpace.xs) {
                         Eyebrow(RaveTokens.wallet)
-                        if isReady {
-                            Text("Ready to pay").rvStyle(RvType.monoS).foregroundStyle(Rv.success)
-                        } else if wallet.isFrozen {
-                            Text(WalletMessages.forCode("WALLET_FROZEN", nil)).rvStyle(RvType.bodyS).foregroundStyle(Rv.warning)
+                        if let notReadyReason {
+                            Text(notReadyReason).rvStyle(RvType.bodyS).foregroundStyle(Rv.warning)
+                        } else {
+                            Text("Ready to pay offline").rvStyle(RvType.monoS).foregroundStyle(Rv.success)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -93,7 +100,7 @@ struct PayFlowView: View {
                         onClear: { if !amountText.isEmpty { tick(); amountText = "" } }
                     )
 
-                    Text("Enter exactly what the till shows. The till checks your code online.")
+                    Text("Enter exactly what the till shows. Your phone doesn't need internet: the till checks the code online.")
                         .rvStyle(RvType.bodyS).foregroundStyle(Rv.textDim).multilineTextAlignment(.center)
                 }
                 .padding(.horizontal, RvSpace.gutter)
@@ -334,69 +341,6 @@ struct LoadTokensView: View {
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 dismiss()
             }
-        }
-    }
-}
-
-/// Party admins: enter the amount, scan the payer's QR, take the tokens (`/wallet/admin/receive`).
-struct TakePaymentView: View {
-    let eid: Int
-    let partyName: String
-    @Environment(WalletStore.self) private var wallet
-    @Environment(\.dismiss) private var dismiss
-    @State private var amountText = ""
-    @State private var scanning = false
-    @State private var working = false
-    @State private var result: (ok: Bool, message: String)?
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 18) {
-                Text(partyName).font(.brand(.subheadline)).foregroundStyle(Color.rvTextMuted)
-                if let result {
-                    Image(systemName: result.ok ? "checkmark.circle.fill" : "xmark.octagon.fill")
-                        .font(.system(size: 72)).foregroundStyle(result.ok ? Color.rvSuccess : Color.rvRed)
-                    Text(result.message).font(.rvBody(18)).foregroundStyle(Color.rvText).multilineTextAlignment(.center)
-                    PrimaryButton(title: "NEXT PAYMENT") { self.result = nil; amountText = "" }
-                } else if scanning {
-                    TokenScannerCamera(onScan: { code in
-                        guard code.hasPrefix(QrPayload.prefix) else { return false }
-                        scanning = false
-                        Task {
-                            working = true
-                            result = await wallet.receive(qr: code, amount: Int(amountText) ?? 0, eid: eid)
-                            working = false
-                        }
-                        return true
-                    }, onError: { _ in })
-                    .frame(maxWidth: 340).frame(height: 340)
-                    .clipShape(RoundedRectangle(cornerRadius: 24))
-                    .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.rvRed, lineWidth: 2))
-                    .accessibilityLabel("QR code camera scanner")
-                    Text("Scan the payer's QR for \(amountText) tokens").font(.rvBody(15)).foregroundStyle(Color.rvTextMuted)
-                } else if working {
-                    ProgressView("Taking payment…").tint(.rvRed)
-                } else {
-                    Text("Amount").font(.rvDisplay(24)).foregroundStyle(Color.rvText)
-                    TextField("0", text: $amountText)
-                        .keyboardType(.numberPad).multilineTextAlignment(.center)
-                        .font(.rvDisplay(56)).foregroundStyle(Color.rvText)
-                        .onChange(of: amountText) { _, v in
-                            let d = String(v.filter(\.isNumber).prefix(6)); if d != v { amountText = d }
-                        }
-                        .accessibilityLabel("Amount in tokens")
-                    Text("Ask the payer to make a QR for the same amount.").font(.rvBody(14)).foregroundStyle(Color.rvTextMuted)
-                    PrimaryButton(title: "SCAN QR") { scanning = true }
-                        .disabled((Int(amountText) ?? 0) < 1)
-                        .opacity((Int(amountText) ?? 0) < 1 ? 0.5 : 1)
-                }
-                Spacer()
-            }
-            .padding(22)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.rvBackground)
-            .navigationTitle("Take payment").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() }.disabled(working) } }
         }
     }
 }

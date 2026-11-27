@@ -485,7 +485,8 @@ enum Fmt {
         return f
     }()
     static func number(_ n: Int) -> String { indian.string(from: NSNumber(value: n)) ?? "\(n)" }
-    static func rupees(_ n: Int) -> String { "₹" + number(n) }
+    /// "₹1,23,456"; negatives read "-₹500" like Android.
+    static func rupees(_ n: Int) -> String { (n < 0 ? "-₹" : "₹") + number(abs(n)) }
 
     private static let badgeFormatter: DateFormatter = {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_IN"); f.dateFormat = "EEE, d MMM · h:mm a"; return f
