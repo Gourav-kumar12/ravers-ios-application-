@@ -4,12 +4,6 @@
 <dict>
 	<key>CFBundleDisplayName</key>
 	<string>RAVERS.IN</string>
-	<key>UIAppFonts</key>
-	<array>
-		<string>bricolage.ttf</string>
-		<string>geist.ttf</string>
-		<string>instrument_serif_italic.ttf</string>
-	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -21,14 +15,6 @@
 			</array>
 		</dict>
 	</array>
-	<key>SUPABASE_URL</key>
-	<string>$(SUPABASE_URL)</string>
-	<key>SUPABASE_ANON_KEY</key>
-	<string>$(SUPABASE_ANON_KEY)</string>
-	<key>NSCameraUsageDescription</key>
-	<string>Scan a Ravers Receive QR to choose who receives your event tokens.</string>
-	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Send and receive signed Ravers token transfers with nearby phones without internet.</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>upi</string>
@@ -52,6 +38,22 @@
 		<string>imobile</string>
 		<string>payzapp</string>
 		<string>snapmint</string>
+	</array>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Send and receive signed Ravers token transfers with nearby phones without internet.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan Pay codes, Receive codes and party passes at the door.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Confirm it's you before paying with or sending Rave Tokens.</string>
+	<key>SUPABASE_ANON_KEY</key>
+	<string>$(SUPABASE_ANON_KEY)</string>
+	<key>SUPABASE_URL</key>
+	<string>$(SUPABASE_URL)</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>bricolage.ttf</string>
+		<string>geist.ttf</string>
+		<string>instrument_serif_italic.ttf</string>
 	</array>
 </dict>
 </plist>
