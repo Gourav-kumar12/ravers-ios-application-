@@ -1,8 +1,8 @@
 //
 //  Doorlight.swift
 //  The Android "Doorlight" store design (core/theme/Doorlight.kt + core/components/door/Door.kt) in SwiftUI.
-//  "The room is black and the photographs are the only light." No cards, no glass, no blur; structure from
-//  type, space and 1pt seams. Used by the Home store, like Android.
+//  "The room is black and the photographs are the only light." Structure from type, space and 1pt seams;
+//  buttons are dark Liquid Glass. Used by the Home store, like Android.
 //
 
 import SwiftUI
@@ -61,7 +61,7 @@ struct DlBadge: View {
     }
 }
 
-/// A 48pt icon button with an optional badge. A press brightens; nothing scales.
+/// A 48pt icon button on a 40pt Liquid Glass disc, with an optional badge.
 struct DlIconButton: View {
     let symbol: String
     let label: String
@@ -70,12 +70,14 @@ struct DlIconButton: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 20, weight: .regular)).foregroundStyle(tint)
+            Image(systemName: symbol).font(.system(size: 18, weight: .regular)).foregroundStyle(tint)
+                .frame(width: 40, height: 40)
+                .glassEffect(RvGlass.standard, in: Circle())
                 .frame(width: Dl.target, height: Dl.target)
-                .overlay(alignment: .topTrailing) { DlBadge(count: badge).offset(x: -6, y: 6) }
+                .overlay(alignment: .topTrailing) { DlBadge(count: badge).offset(x: -2, y: 2) }
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RvGlassPressStyle())
         .accessibilityLabel(label)
         .accessibilityValue(badge > 0 ? "\(badge)" : "")
     }
@@ -120,10 +122,10 @@ struct DlButton: View {
         Button(action: action) {
             Text(title).rvStyle(DlType.button).foregroundStyle(ghost ? Dl.bone : Dl.onPearl)
                 .frame(maxWidth: .infinity, minHeight: 56)
-                .background(Capsule().fill(ghost ? .clear : Dl.pearl))
-                .overlay(Capsule().stroke(ghost ? Dl.seam2 : .clear))
+                .glassEffect(ghost ? RvGlass.standard : .regular.tint(Dl.pearl).interactive(), in: Capsule())
+                .contentShape(Capsule())
         }
-        .buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.4)
+        .buttonStyle(RvGlassPressStyle()).disabled(!enabled).opacity(enabled ? 1 : 0.4)
     }
 }
 

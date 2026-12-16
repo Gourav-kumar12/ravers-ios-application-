@@ -204,10 +204,10 @@ struct TillView: View {
                         setQuantity(item, q - 1)
                     } label: {
                         Image(systemName: "minus").font(.system(size: 14, weight: .bold)).foregroundStyle(Rv.text)
-                            .frame(width: 32, height: 32).background(Circle().fill(Rv.surface2))
+                            .frame(width: 32, height: 32).glassEffect(RvGlass.standard, in: Circle())
                             .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
-                    .buttonStyle(RvPressStyle(scale: 0.9))
+                    .buttonStyle(RvGlassPressStyle())
                     .accessibilityLabel("Remove one \(item.name)")
                     Text("×\(q)").rvStyle(RvType.price).foregroundStyle(Rv.text)
                 }

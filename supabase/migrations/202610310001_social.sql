@@ -53,7 +53,7 @@ language sql stable security definer set search_path = '' as $$
         and u.email_confirmed_at is not null and coalesce(u.email, '') <> ''
         and not coalesce(u.is_anonymous, false)) and (
         exists (select 1 from public.orders o where o.user_id = p_user
-            and o.payment_status in ('pending', 'paid') and o.status <> 'Cancelled'
+            and o.payment_status = 'paid' and o.status <> 'Cancelled'
             and jsonb_array_length(o.items) > 0)
         or exists (select 1 from public.tickets t where t.user_id = p_user
             and t.payment_status = 'paid' and t.status = 'Confirmed'));

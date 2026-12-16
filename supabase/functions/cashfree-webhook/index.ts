@@ -17,7 +17,12 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const GATEWAY = 'cashfree';
-const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+const headers = {
+  'Content-Type': 'application/json',
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+};
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
 
 const admin = createClient(
@@ -95,7 +100,11 @@ Deno.serve(async (request) => {
           p_gateway_order_id: cfOrderId, p_payment_id: cfPaymentId, p_amount_paise: amountPaise, p_method: method,
         });
       } catch (err) {
-        console.error('order_confirm_gateway_payment error:', err);
+        // Money was captured but the order is not marked paid. Answer non-2xx so Cashfree
+        // retries (a transient DB error heals itself); persistent failures stay in the logs
+        // under this tag for manual reconciliation.
+        console.error('PAID_ORDER_NOT_CONFIRMED', cfOrderId, cfPaymentId, amountPaise, err);
+        return json({ error: 'Order confirmation failed.' }, 500);
       }
     }
     // Failed / dropped attempts leave the order pending so the customer can retry.

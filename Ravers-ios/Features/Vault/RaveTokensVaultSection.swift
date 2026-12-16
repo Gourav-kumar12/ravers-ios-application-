@@ -122,7 +122,7 @@ struct TokensCard: View {
 
     var body: some View {
         let groups = expiryGroups(wallet.snapshot?.lots ?? [])
-        RvCard {
+        RvCard(radius: 28, glass: true) {
             if isReady {
                 RvChip("READY OFFLINE", background: Rv.success.opacity(0.14), color: Rv.success)
             } else {
@@ -157,12 +157,14 @@ struct TokensCard: View {
                     }
                     .padding(.vertical, RvSpace.xxs)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(RaveTokens.label(g.remaining).lowercased()) expire \(g.date.map(VaultFmt.longDate) ?? "")")
+                    .accessibilityLabel("\(RaveTokens.label(g.remaining).lowercased()) expire \(g.date.map { VaultFmt.longDate($0) } ?? "")")
                 }
             }
-            HStack(spacing: RvSpace.s) {
-                RvButton("PAY", enabled: isReady, symbol: "qrcode", height: 48, action: onPay)
-                RvButton("LOAD", variant: .secondary, enabled: !wallet.isFrozen, height: 48, action: onLoad)
+            GlassEffectContainer(spacing: RvSpace.s) {
+                HStack(spacing: RvSpace.s) {
+                    RvButton("PAY", enabled: isReady, symbol: "qrcode", height: 48, action: onPay)
+                    RvButton("LOAD", variant: .secondary, enabled: !wallet.isFrozen, height: 48, action: onLoad)
+                }
             }
             .padding(.top, RvSpace.m)
         }
@@ -191,7 +193,7 @@ struct TokensCard: View {
 
     /// "All 11,400 tokens are valid until 16 Nov 2027", or "500 tokens expire 14 Feb 2027".
     private func validityLine(_ first: ExpiryGroup, count: Int) -> String {
-        let date = first.date.map(VaultFmt.longDate) ?? ""
+        let date = first.date.map { VaultFmt.longDate($0) } ?? ""
         let amount = RaveTokens.label(first.remaining).lowercased()
         return count == 1 ? "All \(amount) are valid until \(date)" : "\(amount) expire \(date)"
     }
@@ -226,7 +228,7 @@ private struct TokenHistorySection: View {
         var order: [String] = []
         var groups: [String: [WalletSnapshot.HistoryItem]] = [:]
         for item in history {
-            let key = VaultFmt.parse(item.at).map(VaultFmt.dayKey) ?? ""
+            let key = VaultFmt.parse(item.at).map { VaultFmt.dayKey($0) } ?? ""
             if groups[key] == nil { order.append(key) }
             groups[key, default: []].append(item)
         }
@@ -289,7 +291,7 @@ private struct TokenHistoryRow: View {
 
     var body: some View {
         let look = look
-        let time = VaultFmt.parse(item.at).map(VaultFmt.time)
+        let time = VaultFmt.parse(item.at).map { VaultFmt.time($0) }
         HStack(spacing: RvSpace.m) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(look.label).rvStyle(RvType.titleS).foregroundStyle(Rv.text).lineLimit(1)

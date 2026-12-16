@@ -75,11 +75,10 @@ struct OrgSelectChip: View {
         Button(action: action) {
             Text(text).rvStyle(RvType.label).foregroundStyle(selected ? Rv.onRed : Rv.text).lineLimit(1)
                 .padding(.horizontal, 16).frame(minHeight: 40)
-                .background(Capsule().fill(selected ? Rv.red : Rv.overlay))
-                .overlay(Capsule().stroke(selected ? Rv.red : Rv.border))
+                .glassEffect(selected ? RvGlass.primary : RvGlass.standard, in: Capsule())
                 .frame(minHeight: RvSpace.touch).contentShape(Rectangle())
         }
-        .buttonStyle(RvPressStyle(scale: 0.95))
+        .buttonStyle(RvGlassPressStyle())
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 }
@@ -239,11 +238,10 @@ struct OrgAmountKeypad: View {
                             }
                             .foregroundStyle(key == "C" ? Rv.textMuted : Rv.text)
                             .frame(maxWidth: .infinity, minHeight: 60)
-                            .background(RoundedRectangle(cornerRadius: RvRadius.m).fill(Rv.surface))
-                            .overlay(RoundedRectangle(cornerRadius: RvRadius.m).stroke(Rv.hairline))
+                            .glassEffect(RvGlass.standard, in: RoundedRectangle(cornerRadius: RvRadius.m))
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(RvPressStyle(scale: 0.95))
+                        .buttonStyle(RvGlassPressStyle())
                         .accessibilityLabel(key == "C" ? "Clear" : (key == "⌫" ? "Delete" : key))
                     }
                 }

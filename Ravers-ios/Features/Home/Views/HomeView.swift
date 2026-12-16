@@ -330,12 +330,14 @@ extension View {
     /// Light follows focus, scrubbed with the scroll: low in the viewport a title sits at Dl.dim and
     /// comes up to full exposure as it rises (Android exposeInList).
     func storeExposure() -> some View {
-        visualEffect { content, proxy in
+        // Read on the main actor; visualEffect's closure runs off it.
+        let low = Dl.dim
+        return visualEffect { content, proxy in
             let y = proxy.frame(in: .scrollView).minY
             let end = max(1, proxy.bounds(of: .scrollView)?.height ?? 800)
             let dim = end * 0.78, full = end * 0.6
             let t = min(max((dim - y) / (dim - full), 0), 1)
-            return content.opacity(Dl.dim + (1 - Dl.dim) * t)
+            return content.opacity(low + (1 - low) * t)
         }
     }
 }

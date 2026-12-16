@@ -23,6 +23,8 @@ final class MatchStore {
     private let usesCloudHistory: Bool
     private var sampleHistoryLoaded: Bool
     private var sampleRevision = 0
+    /// Phone-to-phone Partner over Wi-Fi / Bluetooth (no internet). Set by the app after sign-in.
+    @ObservationIgnored private(set) weak var nearby: NearbyPartnerService?
 
     init(userID: UUID? = nil, service: (any SocialServicing)? = nil,
          now: @escaping () -> Date = { Date() }, defaults: UserDefaults? = nil) {
@@ -116,7 +118,8 @@ final class MatchStore {
         if hasLoaded, let newMatch = live.first(where: { pair in !records.contains { $0.id == pair.id } }) {
             lastMatch = newMatch.raver
         }
-        records = live + records.filter { $0.raver.isDemo }
+        let liveRavers = Set(live.map(\.raver.id))
+        records = live + records.filter { $0.raver.isDemo || ($0.id.hasPrefix("nearby-") && !liveRavers.contains($0.raver.id)) }
         let validIDs = Set(records.map { $0.raver.id })
         messages = messages.filter { validIDs.contains($0.key) }
     }
@@ -171,10 +174,16 @@ final class MatchStore {
                 history.matches.removeAll { $0.raver.id == raver.id }
                 history.messages[raver.id] = nil
                 try await persistSampleHistory(history)
+            } else if pair.id.hasPrefix("nearby-") {
+                // Matched offline and never reached the server: forget it here and stop syncing the like.
+                nearby?.block(raver.id)
+                records.removeAll { $0.raver.id == raver.id }
+                messages[raver.id] = nil
             } else {
                 try await service.unmatch(pair.id)
                 records.removeAll { $0.raver.id == raver.id }
                 messages[raver.id] = nil
+                nearby?.forget(raver.id)
             }
             if lastMatch?.id == raver.id { lastMatch = nil }
             return true
@@ -196,19 +205,29 @@ final class MatchStore {
             try await service.report(raver.id, reason: reason, details: trimmed?.isEmpty == false ? String(trimmed!.prefix(1000)) : nil)
             records.removeAll { $0.raver.id == raver.id }
             messages[raver.id] = nil
+            nearby?.block(raver.id)
             if lastMatch?.id == raver.id { lastMatch = nil }
             return true
         } catch {
+            // Without internet the report can't be sent, but stop them reaching this phone nearby at once.
+            nearby?.block(raver.id)
             errorMessage = "Couldn't send your report. Check your connection and try again."
             return false
         }
     }
-    func thread(for raver: RaverProfile) -> [ChatMessage] { messages[raver.id] ?? [] }
+    func thread(for raver: RaverProfile) -> [ChatMessage] {
+        let server = messages[raver.id] ?? []
+        guard let carried = nearby?.ledger.messages[raver.id], !carried.isEmpty else { return server }
+        let known = Set(server.map { $0.id.lowercased() })
+        return (server + carried.filter { !known.contains($0.id.lowercased()) }).sorted { $0.sentAt < $1.sentAt }
+    }
 
     /// The thread with our pending and failed messages merged in.
     func lines(for raver: RaverProfile) -> [ChatLine] {
-        ChatOutbox.merge(thread(for: raver).map {
-            ChatLine(id: $0.id, text: $0.text, isMine: $0.isMine, sender: nil, sentAt: $0.sentAt)
+        let unsynced = nearby?.ledger.unsyncedMine ?? []
+        return ChatOutbox.merge(thread(for: raver).map {
+            ChatLine(id: $0.id, text: $0.text, isMine: $0.isMine, sender: nil, sentAt: $0.sentAt,
+                     state: $0.isMine && unsynced.contains($0.id.lowercased()) ? .nearby : nil)
         }, outbox[raver.id] ?? [])
     }
 
@@ -217,6 +236,11 @@ final class MatchStore {
     func sendQueued(_ text: String, to raver: RaverProfile) -> Bool {
         guard !raver.isDemo, let clean = ChatOutbox.clean(text), canChat(with: raver), match(for: raver) != nil else { return false }
         let item = OutgoingMessage(id: UUID().uuidString.lowercased(), text: clean, sentAt: now(), state: .sending)
+        // Close by: hand it straight to their phone, then copy it to the server when there is internet.
+        if nearby?.send(clean, id: item.id, to: raver.id, at: item.sentAt) == true {
+            Task { await syncNearby() }
+            return true
+        }
         outbox[raver.id, default: []].append(item)
         Task { await deliver(item, to: raver) }
         return true
@@ -237,6 +261,8 @@ final class MatchStore {
 
     private func deliver(_ item: OutgoingMessage, to raver: RaverProfile) async {
         guard let pair = match(for: raver), let uuid = UUID(uuidString: item.id) else { return mark(item, raver, .failed) }
+        // A match made offline isn't on the server yet; wait for the like to sync.
+        if pair.id.hasPrefix("nearby-") || nearby?.isOnline == false { return mark(item, raver, .waiting) }
         do {
             let message = try await service.send(item.text, id: uuid, match: pair)
             outbox[raver.id]?.removeAll { $0.id == item.id }
@@ -245,7 +271,104 @@ final class MatchStore {
             }
             errorMessage = nil
         } catch {
-            mark(item, raver, .failed)
+            mark(item, raver, nearby?.isOnline == false ? .waiting : .failed)
+        }
+    }
+
+    // MARK: - Nearby (Wi-Fi / Bluetooth)
+
+    func attach(_ nearby: NearbyPartnerService) {
+        self.nearby = nearby
+        nearby.canChat = { [weak self] uid, verified in
+            guard let self, let pair = self.records.first(where: { $0.raver.id == uid }) else { return false }
+            // A match made online only chats nearby with a phone whose key the server confirms.
+            if !pair.id.hasPrefix("nearby-") && !verified { return false }
+            return self.canChat(with: pair.raver)
+        }
+        nearby.onImpostor = { [weak self] uid in
+            guard let self else { return }
+            self.records.removeAll { $0.id == "nearby-\(uid)" }
+            self.messages[uid] = nil
+            self.notice = "A nearby match couldn't prove who they are, so it was removed."
+        }
+        nearby.onNeedKeys = { [weak self] in Task { await self?.refreshNearbyKeys() } }
+        nearby.onMatch = { [weak self] raver in self?.addNearbyMatch(raver, at: nearby.ledger.matchedAt[raver.id] ?? .now) }
+        nearby.onOnline = { [weak self] in Task { await self?.syncNearby() } }
+        // Matches made offline in an earlier session.
+        for (uid, date) in nearby.ledger.matchedAt {
+            if let raver = nearby.ledger.profiles[uid] { addNearbyMatch(raver, at: date, announce: false) }
+        }
+    }
+
+    /// Like someone found nearby. Goes to their phone at once and to the server when online.
+    func likeNearby(_ raver: RaverProfile) async {
+        guard let nearby else { return }
+        nearby.like(raver.id)
+        candidates.removeAll { $0.id == raver.id }
+        if nearby.isOnline { await syncNearby() }
+        if !isMatched(raver) { notice = "Like sent to \(raver.name). You'll match when they like you back." }
+    }
+
+    private func addNearbyMatch(_ raver: RaverProfile, at date: Date, announce: Bool = true) {
+        guard !isMatched(raver), nearby?.ledger.blocked.contains(raver.id) != true else { return }
+        records.insert(PartnerMatch(id: "nearby-\(raver.id)", matchedAt: date,
+                                    chatUnlocksAt: date.addingTimeInterval(3 * 3600), raver: raver), at: 0)
+        if announce { lastMatch = raver; notice = nil }
+    }
+
+    /// Sends offline likes and nearby messages to the server, and retries messages that waited for internet.
+    func syncNearby() async {
+        guard let nearby, nearby.isOnline else { return }
+        var likedAny = false
+        for uid in nearby.ledger.unsyncedLikes {
+            do { try await service.swipe(uid, action: "like"); nearby.markLikeSynced(uid); likedAny = true } catch {}
+        }
+        if likedAny || records.contains(where: { $0.id.hasPrefix("nearby-") }),
+           let live = try? await service.matches() {
+            apply(live)
+        }
+        for (uid, thread) in nearby.ledger.messages {
+            guard let pair = records.first(where: { $0.raver.id == uid }), !pair.id.hasPrefix("nearby-") else { continue }
+            for message in thread where message.isMine && nearby.ledger.unsyncedMine.contains(message.id.lowercased()) {
+                guard let id = UUID(uuidString: message.id) else { nearby.markSynced(message.id); continue }
+                if (try? await service.send(message.text, id: id, match: pair)) != nil { nearby.markSynced(message.id) }
+            }
+        }
+        await refreshNearbyKeys()
+        for (raverID, items) in outbox {
+            guard let raver = records.first(where: { $0.raver.id == raverID })?.raver else { continue }
+            for item in items where item.state == .waiting || item.state == .failed {
+                mark(item, raver, .sending)
+                await deliver(item, to: raver)
+            }
+        }
+    }
+
+    @ObservationIgnored private var nearbyKeyRegistered = false
+    @ObservationIgnored private var lastKeyRefresh = Date.distantPast
+
+    /// Registers this phone's nearby key once per launch and downloads the keys of everyone met nearby or
+    /// matched, so phones can prove who they are without internet later.
+    func refreshNearbyKeys() async {
+        guard let nearby, nearby.isOnline, now().timeIntervalSince(lastKeyRefresh) > 5 else { return }
+        lastKeyRefresh = now()
+        if !nearbyKeyRegistered {
+            nearbyKeyRegistered = (try? await service.registerNearbyKey(nearby.publicKey)) != nil
+        }
+        let ids = nearby.keyLookupIDs(extra: records.filter { !$0.raver.isDemo }.map(\.raver.id))
+        guard !ids.isEmpty, let keys = try? await service.nearbyKeys(ids) else { return }
+        nearby.updateKnownKeys(keys, for: ids)
+    }
+
+    /// How this chat reaches the other person right now (shown in the chat header).
+    func link(for raver: RaverProfile) -> ChatLink {
+        let online = nearby?.isOnline ?? true
+        let close = nearby?.isConnected(raver.id) ?? false
+        switch (online, close) {
+        case (true, true): return .both
+        case (true, false): return .online
+        case (false, true): return .nearby
+        case (false, false): return .offline
         }
     }
 

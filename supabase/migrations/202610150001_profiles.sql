@@ -137,7 +137,7 @@ grant select, insert, update, delete on public.profile_photos to authenticated;
 create or replace function public.touch_updated_at()
 returns trigger
 language plpgsql
-set search_path = public
+set search_path = ''
 as $$
 begin
     new.updated_at = now();
@@ -156,7 +156,7 @@ create or replace function public.create_profile_for_new_auth_user()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 begin
     insert into public.profiles (id, phone, handle)

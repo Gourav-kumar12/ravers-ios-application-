@@ -3,7 +3,9 @@ import Foundation
 /// Optimistic sending, as on Android (MatchStore.send / EventChatStore.send): a message shows at once as
 /// "Sending…", then either lands (replaced by the server's copy) or turns "Failed — tap to retry". Retrying
 /// re-sends with the same id, which the server de-duplicates, so a lost reply never posts twice.
-enum SendState: Hashable { case sending, failed }
+/// sending: on its way. failed: tap to retry. waiting: no internet, sends by itself when back online.
+/// nearby: delivered phone to phone, copied to the server when back online.
+enum SendState: Hashable { case sending, failed, waiting, nearby }
 
 struct OutgoingMessage: Identifiable, Hashable {
     let id: String

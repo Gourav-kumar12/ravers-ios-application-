@@ -38,7 +38,7 @@ struct PartyHero<Trailing: View>: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Image("party-2").resizable().scaledToFill()
-                .frame(height: 232).frame(maxWidth: .infinity).clipped()
+                .frame(height: 220).frame(maxWidth: .infinity).clipped()
                 .accessibilityHidden(true)
             LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.85), location: 0.38),
                                    .init(color: .black.opacity(0.15), location: 1)],
@@ -55,18 +55,18 @@ struct PartyHero<Trailing: View>: View {
                 }
                 Spacer()
                 Text("PARTIES")
-                    .font(.brand(size: 54, weight: .black).italic())
+                    .font(.brand(size: 40, weight: .black))
                     .foregroundStyle(LinearGradient(colors: [.white, Color(red: 0.79, green: 0.78, blue: 0.75)],
                                                     startPoint: .top, endPoint: .bottom))
                     .accessibilityAddTraits(.isHeader)
                 Text("FIND  •  BOOK  •  RAVE")
                     .font(.brand(size: 13, weight: .semibold)).tracking(4)
                     .foregroundStyle(Color.rvTextMuted)
-                    .padding(.top, 4).padding(.bottom, 8)
+                    .padding(.top, 4)
             }
-            .padding(.horizontal, 18).padding(.vertical, 12)
+            .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 4)
         }
-        .frame(height: 232)
+        .frame(height: 220)
     }
 }
 
@@ -184,6 +184,7 @@ struct WhenTiles: View {
 struct PartyRowCard: View {
     let event: Event
     let isSaved: Bool
+    var social: PartyCardSocial? = nil
     let onSave: () -> Void
 
     private static let badge: DateFormatter = {
@@ -192,7 +193,62 @@ struct PartyRowCard: View {
         return f
     }()
 
+    /// Passes still on sale (no count from the server = on sale).
+    private var available: [Pass] { event.passes.filter { ($0.remaining ?? 1) > 0 } }
+    /// Only when every pass is known to have none left.
+    private var soldOut: Bool { !event.passes.isEmpty && available.isEmpty }
+    /// Seats left across all passes, when the server reported every pass.
+    private var seatsLeft: Int? {
+        let counts = event.passes.compactMap(\.remaining)
+        guard !event.passes.isEmpty, counts.count == event.passes.count else { return nil }
+        return counts.reduce(0, +)
+    }
+    private var pillText: String {
+        if soldOut { return "Sold out" }
+        if let low = available.map(\.price).min() { return low > 0 ? "Starts at ₹\(low.formatted())" : "Free entry" }
+        return event.fromPrice > 0 ? "Starts at ₹\(event.fromPrice.formatted())" : "View party"
+    }
+
     var body: some View {
+        VStack(spacing: 0) {
+            main.frame(height: 176)
+            if let social { communityFooter(social) }
+        }
+        .background(LinearGradient(colors: [Color(red: 0.11, green: 0.106, blue: 0.125), Color(red: 0.055, green: 0.055, blue: 0.067)],
+                                   startPoint: .top, endPoint: .bottom))
+        .clipShape(RoundedRectangle(cornerRadius: 24))
+        .overlay(RoundedRectangle(cornerRadius: 24)
+            .stroke(LinearGradient(colors: [.white.opacity(0.1), .rvRed.opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing)))
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "N going · Join the discussion (M)", like the reference cards; tapping the card opens the party page.
+    private func communityFooter(_ social: PartyCardSocial) -> some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 5) {
+                Image(systemName: "person.2.fill").foregroundStyle(Color.rvRed)
+                Text("\(social.going) going").foregroundStyle(Color.rvTextMuted)
+            }
+            .font(.brand(size: 12, weight: .semibold))
+            Spacer(minLength: 6)
+            HStack(spacing: 6) {
+                Image(systemName: "bubble.left.and.bubble.right.fill").foregroundStyle(Color.rvRed)
+                Text(social.discussion == 0 ? "Start the discussion" : "Join the discussion")
+                    .foregroundStyle(Color.rvText).lineLimit(1)
+                Text("\(social.discussion)")
+                    .font(.brand(size: 12, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color.rvRed)
+                Image(systemName: "chevron.right").font(.brand(size: 11, weight: .bold)).foregroundStyle(Color.rvTextMuted)
+            }
+            .font(.brand(size: 12, weight: .semibold))
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 40)
+        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1) }
+        .transition(.opacity)
+    }
+
+    private var main: some View {
         ZStack(alignment: .topTrailing) {
             GeometryReader { geo in
             HStack(spacing: 0) {
@@ -213,16 +269,26 @@ struct PartyRowCard: View {
                         .lineLimit(2).minimumScaleFactor(0.8)
                     Label(event.venue, systemImage: "mappin")
                         .font(.brand(size: 13)).foregroundStyle(Color.rvTextMuted).lineLimit(1)
-                    HStack(spacing: 8) {
-                        Text(event.fromPrice > 0 ? "Starts at ₹\(event.fromPrice.formatted())" : "Hosted by you")
-                            .font(.brand(size: 14, weight: .bold)).lineLimit(1)
-                        Image(systemName: "arrow.right").font(.brand(size: 13, weight: .bold))
+                    if !soldOut, let seatsLeft {
+                        Text("\(seatsLeft.formatted()) LEFT")
+                            .font(.brand(size: 11, weight: .bold, design: .monospaced))
+                            .foregroundStyle(seatsLeft <= 20 ? Rv.warning : Color.rvTextMuted).lineLimit(1)
                     }
-                    .foregroundStyle(.white)
+                    HStack(spacing: 8) {
+                        Text(pillText)
+                            .font(.brand(size: 14, weight: .bold)).lineLimit(1)
+                        if !soldOut { Image(systemName: "arrow.right").font(.brand(size: 13, weight: .bold)) }
+                    }
+                    .foregroundStyle(soldOut ? Color.rvTextMuted : .white)
                     .padding(.horizontal, 14).padding(.vertical, 7)
-                    .background(Capsule().fill(LinearGradient(colors: [Color(red: 1, green: 0.16, blue: 0.24), .rvRedDeep],
-                                                              startPoint: .leading, endPoint: .trailing)))
-                    .shadow(color: .rvRed.opacity(0.5), radius: 8)
+                    .background {
+                        if soldOut { Capsule().fill(Color.white.opacity(0.10)) }
+                        else {
+                            Capsule().fill(LinearGradient(colors: [Color(red: 1, green: 0.16, blue: 0.24), .rvRedDeep],
+                                                          startPoint: .leading, endPoint: .trailing))
+                        }
+                    }
+                    .shadow(color: .rvRed.opacity(soldOut ? 0 : 0.5), radius: 8)
                     .padding(.top, 2)
                 }
                 .padding(.leading, 4).padding(.trailing, 12).padding(.vertical, 12)
@@ -240,13 +306,6 @@ struct PartyRowCard: View {
             .padding(6)
             .accessibilityLabel(isSaved ? "Remove \(event.name) from saved" : "Save \(event.name)")
         }
-        .frame(height: 176)
-        .background(LinearGradient(colors: [Color(red: 0.11, green: 0.106, blue: 0.125), Color(red: 0.055, green: 0.055, blue: 0.067)],
-                                   startPoint: .top, endPoint: .bottom))
-        .clipShape(RoundedRectangle(cornerRadius: 24))
-        .overlay(RoundedRectangle(cornerRadius: 24)
-            .stroke(LinearGradient(colors: [.white.opacity(0.1), .rvRed.opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing)))
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -325,141 +384,4 @@ struct Dj: Identifiable, Hashable {
 
 private extension Array where Element: Hashable {
     func uniqued() -> [Element] { var seen = Set<Element>(); return filter { seen.insert($0).inserted } }
-}
-
-/// A monogram disc; headliners get the red ring and glow.
-struct DjAvatar: View {
-    let dj: Dj
-    let size: CGFloat
-
-    var body: some View {
-        Text(dj.initials)
-            .font(.brand(size: size * 0.32, weight: .black))
-            .foregroundStyle(Color.rvText)
-            .frame(width: size, height: size)
-            .background(Circle().fill(RadialGradient(colors: [Color.rvSurface, .black], center: .center,
-                                                     startRadius: 0, endRadius: size / 2)))
-            .padding(max(3, size / 22))
-            .overlay(Circle().stroke(dj.headlines
-                                     ? AnyShapeStyle(LinearGradient(colors: [.rvRed, .rvRedDeep], startPoint: .top, endPoint: .bottom))
-                                     : AnyShapeStyle(Color.rvBorder),
-                                     lineWidth: max(2, size / 28)))
-            .shadow(color: dj.headlines ? .rvRed.opacity(0.6) : .clear, radius: size * 0.18)
-    }
-}
-
-/// DJ circles under the genre chips. Tapping one opens their profile.
-struct DjRow: View {
-    let djs: [Dj]
-    let onOpen: (Dj) -> Void
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 18) {
-                ForEach(djs) { dj in
-                    Button { onOpen(dj) } label: {
-                        VStack(spacing: 8) {
-                            DjAvatar(dj: dj, size: 62)
-                            Text(dj.name).font(.brand(size: 13, weight: .semibold))
-                                .foregroundStyle(Color.rvText).lineLimit(1)
-                        }
-                        .frame(width: 76)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(dj.name + (dj.headlines ? ", headliner" : ""))
-                    .accessibilityHint("Opens their profile")
-                }
-            }
-            .padding(.horizontal, 18).padding(.vertical, 8)
-        }
-        .scrollTargetBehavior(.viewAligned)
-    }
-}
-
-/// A DJ's profile: who they are, their sound, and every night they play. Tapping a night opens it.
-struct DjProfileView: View {
-    let dj: Dj
-    let onOpenEvent: (Event) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    private static let badge: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "EEE d MMM"
-        return f
-    }()
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    VStack(spacing: 8) {
-                        DjAvatar(dj: dj, size: 120).padding(.top, 16)
-                        Text(dj.name.uppercased()).font(.brand(size: 34, weight: .black))
-                            .foregroundStyle(Color.rvText).multilineTextAlignment(.center)
-                            .padding(.top, 12).accessibilityAddTraits(.isHeader)
-                        Text((dj.genres + dj.cities).joined(separator: " · "))
-                            .font(.brand(size: 14)).foregroundStyle(Color.rvTextMuted).multilineTextAlignment(.center)
-                        if dj.headlines {
-                            Text("Headliner").font(.brand(size: 13, weight: .bold)).foregroundStyle(Color.rvRed)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    if let bio = dj.bio {
-                        Text(bio).font(.brand(size: 16)).foregroundStyle(Color.rvTextMuted).padding(.top, 24)
-                    }
-                    Text(dj.parties.count == 1 ? "PLAYING AT 1 PARTY" : "PLAYING AT \(dj.parties.count) PARTIES")
-                        .font(.brand(size: 12, weight: .bold, design: .monospaced)).tracking(1)
-                        .foregroundStyle(Color.rvTextMuted).padding(.top, 28).padding(.bottom, 12)
-                    VStack(spacing: 0) {
-                        ForEach(Array(dj.parties.enumerated()), id: \.offset) { i, sets in
-                            if i > 0 { Divider().overlay(Color.rvBorder) }
-                            partyRow(sets)
-                        }
-                    }
-                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20))
-                }
-                .padding(.horizontal, 18).padding(.bottom, 32)
-                .frame(maxWidth: 520).frame(maxWidth: .infinity)
-            }
-            .background(Color.rvBackground)
-            .navigationTitle("DJ").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
-                }
-            }
-        }
-    }
-
-    private func partyRow(_ sets: [DjSet]) -> some View {
-        let event = sets[0].event
-        let times = sets.map { $0.time + ($0.b2bWith.map { " b2b \($0)" } ?? "") }.joined(separator: ", ")
-        let line = "\(Self.badge.string(from: event.date)) · \(sets.count == 1 ? "Set" : "Sets") \(times)"
-        return Button { onOpenEvent(event) } label: {
-            HStack(spacing: 12) {
-                PartyPoster(imageName: event.imageName).frame(width: 64, height: 64)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 8) {
-                        Text(event.name).font(.brand(size: 16, weight: .semibold)).foregroundStyle(Color.rvText).lineLimit(1)
-                        if sets.contains(where: \.isHeadline) {
-                            Text("Headline").font(.brand(size: 11, weight: .bold, design: .monospaced))
-                                .foregroundStyle(Color.rvRed)
-                                .padding(.horizontal, 8).padding(.vertical, 2)
-                                .background(Color.rvRed.opacity(0.15), in: Capsule())
-                        }
-                    }
-                    Text(line).font(.brand(size: 13)).foregroundStyle(Color.rvTextMuted).lineLimit(1)
-                    Text("\(event.venue), \(event.city)").font(.brand(size: 13))
-                        .foregroundStyle(Color.rvTextMuted.opacity(0.7)).lineLimit(1)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(Color.rvTextMuted)
-            }
-            .padding(14)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Opens the party")
-    }
 }

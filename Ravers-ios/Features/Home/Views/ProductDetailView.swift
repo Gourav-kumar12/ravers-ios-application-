@@ -84,6 +84,8 @@ struct ProductDetailView: View {
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: toastVisible)
         .toolbar(.hidden, for: .navigationBar)
+        // The product page owns the bottom of the screen: its floating glass panel replaces the tab bar.
+        .toolbar(.hidden, for: .tabBar)
         .navigationDestination(isPresented: $goToVault) { VaultView() }
         .alert("Couldn't update Vault", isPresented: Binding(
             get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }
@@ -246,7 +248,7 @@ struct ProductDetailView: View {
         }
     }
 
-    // MARK: - Sticky bottom bar
+    // MARK: - Sticky bottom bar (floating Liquid Glass panel)
 
     private var bottomBar: some View {
         VStack(spacing: RvSpace.s) {
@@ -256,18 +258,16 @@ struct ProductDetailView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 PriceText(amount: product.price, compareAt: product.compareAtPrice)
             }
-            HStack(spacing: RvSpace.m) {
-                RvButton("ADD TO VAULT", variant: .secondary, enabled: !vault.isBusy, loading: isAdding, height: 52) {
-                    addToVault()
+            GlassEffectContainer(spacing: RvSpace.m) {
+                HStack(spacing: RvSpace.m) {
+                    RvButton("ADD TO VAULT", variant: .secondary, enabled: !vault.isBusy, loading: isAdding, height: 52) {
+                        addToVault()
+                    }
+                    RvButton("ORDER NOW", enabled: !isAdding && !vault.isBusy, height: 52) { orderNow() }
                 }
-                RvButton("ORDER NOW", enabled: !isAdding && !vault.isBusy, height: 52) { orderNow() }
             }
         }
-        .frame(maxWidth: 560)
-        .padding(.horizontal, RvSpace.gutter).padding(.vertical, RvSpace.m)
-        .frame(maxWidth: .infinity)
-        .background(Rv.glass.background(.ultraThinMaterial).ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) { Rectangle().fill(Rv.border).frame(height: 1) }
+        .rvGlassPanel()
     }
 }
 

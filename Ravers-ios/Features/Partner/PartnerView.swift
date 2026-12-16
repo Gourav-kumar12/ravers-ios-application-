@@ -6,7 +6,12 @@ struct PartnerView: View {
     var goToProfile: () -> Void = {}
     @Environment(MatchStore.self) private var store
     @Environment(ProfileViewModel.self) private var profile
+    @Environment(NearbyPartnerService.self) private var nearby
     @State private var openChat: RaverProfile?
+    @State private var showCommunity = false
+    @State private var communityRoute: CommunityRoute?
+    @State private var showSquads = false
+    @State private var communityExpanded = false
 
     var body: some View {
         NavigationStack {
@@ -20,12 +25,14 @@ struct PartnerView: View {
                     .ignoresSafeArea()
                     .accessibilityHidden(true)
 
+                ScrollViewReader { scroller in
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 18) {
                         header
                         hero
+                        NearbyPartnerSection(onChat: { openChat = $0 })
                         banners
-                        deck
+                        deck.id("deck")
                         Label {
                             Text("Real connections need two right swipes. Chat opens when you both match.".uppercased())
                                 .font(.brand(size: 11, weight: .medium)).tracking(1.1)
@@ -34,21 +41,31 @@ struct PartnerView: View {
                             Image(systemName: "lock.fill").foregroundStyle(Color.rvTextMuted)
                         }
                         .padding(.top, 4)
+                        SquadsEntryCard { showSquads = true }
+                            .padding(.top, 6)
+                        communityGrid(scroller)
                     }
                     .padding(.horizontal, 18).padding(.bottom, 28)
                     .frame(maxWidth: 520).frame(maxWidth: .infinity)
                 }
                 .defaultScrollAnchor(.top, for: .sizeChanges)
+                }
             }
             .foregroundStyle(Color.rvText)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $openChat) { ChatView(raver: $0) }
+            .navigationDestination(item: $communityRoute) { CommunityDestination(route: $0) }
+            .navigationDestination(isPresented: $showSquads) { SquadsHomeView() }
+            .navigationDestination(isPresented: $showCommunity) {
+                CommunityHubView(onLiveConnect: { showCommunity = false })
+            }
             .fullScreenCover(item: Binding(get: { store.lastMatch }, set: { store.lastMatch = $0 })) { matched in
                 MatchMomentView(raver: matched, me: profile.profile, unlock: store.chatUnlockDate(for: matched),
                                 onMessage: { store.lastMatch = nil; openChat = matched },
                                 onDismiss: { store.lastMatch = nil })
             }
-            .refreshable { await store.load() }
+            .refreshable { await store.load(); await store.syncNearby() }
+            .onChange(of: profile.profile, initial: true) { _, me in nearby.updateCard(from: me) }
             .task {
                 while !Task.isCancelled {
                     await store.load()
@@ -78,6 +95,44 @@ struct PartnerView: View {
             .accessibilityLabel("View matches, \(store.matches.count)")
         }
         .padding(.top, 8)
+    }
+
+    /// Community features below the match deck: five tiles and "Show more", which opens the rest right here.
+    private func communityGrid(_ scroller: ScrollViewProxy) -> some View {
+        let all = CommunityFeature.all
+        let shown = communityExpanded ? all : Array(all.prefix(5))
+        return VStack(alignment: .leading, spacing: RvSpace.m) {
+            HStack {
+                Text("Community").rvStyle(RvType.titleL).foregroundStyle(Rv.text).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button { showCommunity = true } label: {
+                    HStack(spacing: 4) {
+                        Text("Hub").rvStyle(RvType.label)
+                        Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .bold))
+                    }
+                    .foregroundStyle(Rv.redText)
+                    .padding(.horizontal, 12).frame(minHeight: 36)
+                    .glassEffect(RvGlass.standard, in: Capsule())
+                }
+                .buttonStyle(RvGlassPressStyle())
+                .accessibilityLabel("Open the Community hub with your groups")
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: RvSpace.m), count: 3), spacing: RvSpace.m) {
+                ForEach(shown) { f in
+                    CommunityFeatureTile(feature: f, onRoute: { communityRoute = $0 },
+                                         onLiveConnect: { withAnimation(.snappy) { scroller.scrollTo("deck", anchor: .top) } })
+                        .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                }
+                Button {
+                    withAnimation(.snappy(duration: 0.35)) { communityExpanded.toggle() }
+                } label: {
+                    CommunityTileLabel(title: communityExpanded ? "Show less" : "Show more",
+                                       symbol: communityExpanded ? "chevron.up.circle.fill" : "chevron.down.circle.fill")
+                }
+                .buttonStyle(RvPressStyle())
+                .accessibilityLabel(communityExpanded ? "Show fewer community features" : "Show all community features")
+            }
+        }
     }
 
     private var hero: some View {
@@ -153,7 +208,7 @@ struct PartnerView: View {
                         .glassEffect(.regular.interactive(), in: Capsule())
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 420)
+            .frame(maxWidth: .infinity, minHeight: 320)
             .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28))
         }
         if store.isBusy { ProgressView().frame(maxWidth: .infinity).tint(.rvRed) }

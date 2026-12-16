@@ -9,9 +9,40 @@
 //  marks anything paid.
 //
 
+import Security
 import SwiftUI
 
-private let lastAddressKey = "raverse.checkout.last_address"
+// Shipping address (name, phone, postal PII) lives in the Keychain, not UserDefaults,
+// so it survives a reinstall under the same Apple ID but is excluded from unencrypted backups.
+private enum AddressKeychain {
+    private static let service = "in.ravers.checkout"
+    private static let account = "last_address"
+    private static let query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: service,
+        kSecAttrAccount as String: account,
+    ]
+
+    static func load() -> ShippingAddress? {
+        var q = query
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data else { return nil }
+        return try? JSONDecoder().decode(ShippingAddress.self, from: data)
+    }
+
+    static func save(_ address: ShippingAddress) {
+        guard let data = try? JSONEncoder().encode(address) else { return }
+        var update = query
+        update[kSecValueData as String] = data
+        update[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        if SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary) == errSecItemNotFound {
+            SecItemAdd(update as CFDictionary, nil)
+        }
+    }
+}
 
 private enum CheckoutStep: Int { case address, payment, confirmed }
 
@@ -45,8 +76,7 @@ struct CheckoutFlowView: View {
         self.fromVault = fromVault
         self.onFinish = onFinish
         self.onOrderCompleted = onOrderCompleted
-        if let data = UserDefaults.standard.data(forKey: lastAddressKey),
-           let last = try? JSONDecoder().decode(ShippingAddress.self, from: data) {
+        if let last = AddressKeychain.load() {
             _name = State(initialValue: last.name); _phone = State(initialValue: last.phone)
             _line = State(initialValue: last.line); _city = State(initialValue: last.city)
             _pincode = State(initialValue: last.pincode)
@@ -81,7 +111,7 @@ struct CheckoutFlowView: View {
             case .payment:
                 PaymentView(items: items, fromVault: fromVault, address: address, onClose: onFinish,
                             onBack: { go(.address) }) { order in
-                    if let data = try? JSONEncoder().encode(address) { UserDefaults.standard.set(data, forKey: lastAddressKey) }
+                    AddressKeychain.save(address)
                     placedOrder = order
                     go(.confirmed)
                 }
@@ -200,7 +230,7 @@ private struct PaymentView: View {
             }
             VStack(alignment: .leading, spacing: RvSpace.m) {
                 SectionHeader("Ship to", action: "Edit") { if !isPlacing { onBack() } }
-                RvCard {
+                RvCard(glass: true) {
                     HStack(spacing: RvSpace.m) {
                         Image(systemName: "location.fill").font(.system(size: 15)).foregroundStyle(Rv.red)
                         VStack(alignment: .leading, spacing: RvSpace.xxs) {
@@ -250,8 +280,10 @@ private struct PaymentView: View {
         let payingTokens = payingWithTokens
         let order: Order
         do {
+            // Always "upi" here, as on Android: place_product_order only accepts upi/card. A token payment
+            // saves the order first, then spend_tokens_for_order charges it and sets payment_method = 'tokens'.
             order = try await vault.placeOrder(id: requestID, items: items, address: address,
-                                               paymentMethod: payingTokens ? "tokens" : "upi", fromVault: fromVault)
+                                               paymentMethod: "upi", fromVault: fromVault)
         } catch {
             fail("Couldn't place order", error, fallback: "We couldn't save your order. Please try again.")
             return

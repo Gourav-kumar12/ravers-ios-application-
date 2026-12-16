@@ -94,6 +94,9 @@ struct ChatView: View {
                 } else {
                     Text("This match is no longer available.").rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
                 }
+                if !raver.isDemo {
+                    ChatLinkBadge(link: store.link(for: raver))
+                }
                 if raver.isDemo {
                     Text(store.samplesSavedToAccount ? "Sample connection · saved to your account" : "Sample connection · stays on this device")
                         .rvStyle(RvType.bodyS).foregroundStyle(Rv.textDim).lineLimit(1)

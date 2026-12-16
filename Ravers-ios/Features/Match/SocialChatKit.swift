@@ -61,6 +61,8 @@ struct SocialMessageBubble: View {
         switch state {
         case .sending: "Sending…"
         case .failed: "FAILED — TAP TO RETRY"
+        case .waiting: "Waiting for internet…"
+        case .nearby: "\(SocialTime.time(sentAt)) · Sent nearby"
         case nil: SocialTime.time(sentAt)
         }
     }
@@ -140,7 +142,6 @@ struct SocialChatComposer: View {
                     .accessibilityLabel("Message")
                 Button(action: onSend) {
                     ZStack {
-                        if canSend { Circle().fill(Rv.redCTA) } else { Circle().fill(Rv.surface2) }
                         if isSending {
                             RvLoader(color: Rv.onRed, barWidth: 2.5, height: 16)
                         } else {
@@ -149,8 +150,9 @@ struct SocialChatComposer: View {
                         }
                     }
                     .frame(width: RvSpace.touch, height: RvSpace.touch)
+                    .glassEffect(canSend ? RvGlass.primary : RvGlass.standard, in: Circle())
                 }
-                .buttonStyle(RvPressStyle(scale: 0.9))
+                .buttonStyle(RvGlassPressStyle())
                 .disabled(!canSend)
                 .accessibilityLabel("Send message")
             }

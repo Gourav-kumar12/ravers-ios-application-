@@ -4,6 +4,8 @@ import CoreImage.CIFilterBuiltins
 /// The screens the Profile tab can push.
 enum ProfileRoute: Hashable {
     case editProfile, hostRave, djApply, helpSupport, accountSettings, organizer, wallet, till, findParty
+    /// Super admins: the Host a Party review queue and every organizer with their takings.
+    case partyRequests, organizers
 }
 
 /// Profile tab, matching Android features/profile/ProfileView.kt.
@@ -18,6 +20,8 @@ struct ProfileView: View {
     @State private var path: [ProfileRoute] = []
     @State private var openTicket: Ticket?
     @State private var confirmSignOut = false
+    /// Super admins: Host a Party requests waiting for review (nil until loaded).
+    @State private var pendingRequests: Int?
     private let dj = DjApplicationService.shared
 
     private var upcoming: [Ticket] {
@@ -38,10 +42,9 @@ struct ProfileView: View {
                     identitySection
                     upcomingSection
                     creatorCard(
-                        symbol: "mic.fill", status: model.profile?.isHostingRave == true ? "LIVE IN PARTY" : nil,
-                        title: "HOST A RAVE",
-                        message: model.profile?.isHostingRave == true ? "Edit or unpublish your rave."
-                            : "Share a party with the RAVERS.IN community."
+                        symbol: "mic.fill", status: nil,
+                        title: "HOST A PARTY",
+                        message: "Send your party for review. RAVERS.IN sets up the page and tickets and publishes it."
                     ) { path.append(.hostRave) }
                     creatorCard(
                         symbol: "headphones", status: dj.current?.status.uppercased(), statusDim: dj.current?.status == "declined",
@@ -67,7 +70,7 @@ struct ProfileView: View {
             .navigationDestination(for: ProfileRoute.self) { route in
                 switch route {
                 case .editProfile: EditProfileView(model: model)
-                case .hostRave: HostRaveView(model: model)
+                case .hostRave: HostPartyView()
                 case .djApply: DjApplyView(model: model)
                 case .helpSupport: HelpSupportView()
                 case .accountSettings: AccountSettingsView(onEditProfile: { path.append(.editProfile) })
@@ -75,6 +78,8 @@ struct ProfileView: View {
                 case .wallet: WalletView()
                 case .till: TillView().hidesLivePayBar()
                 case .findParty: PartyView()
+                case .partyRequests: HostPartyRequestsView()
+                case .organizers: OrganizersView()
                 }
             }
             .sheet(item: $openTicket) { ticket in
@@ -82,8 +87,13 @@ struct ProfileView: View {
             }
         }
         .task { await model.load(forceRefresh: true) }
-        .task { try? await dj.mine() }
-        .refreshable { await wallet.refresh(); await organizer.refreshRole(); await model.load(forceRefresh: true) }
+        .task { _ = try? await dj.mine() }
+        .task(id: organizer.role) { await loadPendingRequests() }
+        .onChange(of: path) { _, now in if now.isEmpty { Task { await loadPendingRequests() } } }
+        .refreshable {
+            await wallet.refresh(); await organizer.refreshRole(); await model.load(forceRefresh: true)
+            await loadPendingRequests()
+        }
         .onChange(of: model.settings) { _, _ in model.scheduleSettingsSave() }
         .alert("Sign out?", isPresented: $confirmSignOut) {
             Button("Cancel", role: .cancel) {}
@@ -258,7 +268,7 @@ struct ProfileView: View {
                         .foregroundStyle(Rv.redText)
                 }
                 .frame(width: 56).padding(.vertical, RvSpace.s)
-                .background(RoundedRectangle(cornerRadius: RvRadius.s).fill(Rv.surface0))
+                .glassEffect(RvGlass.standard, in: RoundedRectangle(cornerRadius: RvRadius.s, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: RvRadius.s).stroke(Rv.border))
                 VStack(alignment: .leading, spacing: RvSpace.xxs) {
                     Text(ticket.event.name).rvStyle(RvType.titleS).foregroundStyle(Rv.text).lineLimit(1)
@@ -270,7 +280,7 @@ struct ProfileView: View {
                 Image(systemName: "qrcode").font(.system(size: 22)).foregroundStyle(Rv.text).frame(width: RvSpace.touch, height: RvSpace.touch)
             }
             .padding(RvSpace.m)
-            .background(RoundedRectangle(cornerRadius: RvRadius.m).fill(Rv.surface))
+            .glassEffect(RvGlass.standard, in: RoundedRectangle(cornerRadius: RvRadius.m, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: RvRadius.m).stroke(Rv.hairline))
             .contentShape(Rectangle())
         }
@@ -299,7 +309,7 @@ struct ProfileView: View {
                 ProfileChevron()
             }
             .padding(RvSpace.l)
-            .background(shape.fill(LinearGradient(colors: [Rv.surface, Rv.redTint], startPoint: .leading, endPoint: .trailing)))
+            .glassEffect(.regular.tint(Rv.red.opacity(0.045)).interactive(), in: shape)
             .overlay(shape.stroke(Rv.red.opacity(0.32)))
             .contentShape(shape)
         }
@@ -311,6 +321,12 @@ struct ProfileView: View {
         .padding(.horizontal, RvSpace.gutter).padding(.top, RvSpace.l)
     }
 
+    /// Super admins: how many Host a Party requests wait for review, for the Party requests row.
+    private func loadPendingRequests() async {
+        guard organizer.role == .superAdmin else { pendingRequests = nil; return }
+        if let n = try? await HostPartyService.list(status: .pending).count { pendingRequests = n }
+    }
+
     // MARK: - Menu
 
     private var menuCard: some View {
@@ -319,7 +335,18 @@ struct ProfileView: View {
             ProfileMenuDivider()
             if organizer.role.isOrganizer {
                 ProfileMenuRow(symbol: "person.text.rectangle", title: "Organizer",
-                               subtitle: "Take payments and see your team's totals") { path.append(.organizer) }
+                               subtitle: organizer.role == .superAdmin ? "Parties, organizer requests and earnings"
+                                   : "Take payments and see your team's totals") { path.append(.organizer) }
+                ProfileMenuDivider()
+            }
+            if organizer.role == .superAdmin {
+                ProfileMenuRow(symbol: "tray.full", title: "Party requests",
+                               subtitle: pendingRequests.map { $0 == 0 ? "Nothing waiting for review" : "\($0) waiting for review" }
+                                   ?? "Approve or reject Host a Party requests",
+                               iconTint: (pendingRequests ?? 0) > 0 ? Rv.warning : nil) { path.append(.partyRequests) }
+                ProfileMenuDivider()
+                ProfileMenuRow(symbol: "person.2", title: "Organizers",
+                               subtitle: "Every organizer, their parties and Rave Tokens collected") { path.append(.organizers) }
                 ProfileMenuDivider()
             }
             if wallet.isEnabled {

@@ -69,11 +69,15 @@ func startingPlan() -> VenuePlan {
 
 /// Whether `a` covers part of `stage` (touching edges is fine).
 func overlapsStage(_ a: VenueArea, _ stage: VenueArea) -> Bool {
-    a.x0 < stage.x1 && a.x1 > stage.x0 && a.z0 < stage.z1 && a.z1 > stage.z0
+    let acrossX: Bool = a.x0 < stage.x1 && a.x1 > stage.x0
+    let acrossZ: Bool = a.z0 < stage.z1 && a.z1 > stage.z0
+    return acrossX && acrossZ
 }
 
 private func inside(_ a: VenueArea, _ p: VenuePlan) -> Bool {
-    a.x0 >= p.minX && a.x1 <= p.maxX && a.z0 >= p.minZ && a.z1 <= p.maxZ
+    let inX: Bool = a.x0 >= p.minX && a.x1 <= p.maxX
+    let inZ: Bool = a.z0 >= p.minZ && a.z1 <= p.maxZ
+    return inX && inZ
 }
 
 /// `a0`..`a1` kept at least `minZoneSide` long (as the room allows) and moved inside `lo`..`hi`.
@@ -96,13 +100,20 @@ func fitArea(_ a: VenueArea, _ p: VenuePlan) -> VenueArea {
     if !overlapsStage(r, st) { return r }
     let w = x1 - x0
     let d = z1 - z0
-    let out = [
+    // Split into small steps: as one chained expression it timed out Swift's type checker.
+    let candidates: [VenueArea] = [
         VenueArea(x0: x0, z0: st.z1, x1: x1, z1: st.z1 + d),       // in front of the stage
         VenueArea(x0: st.x1, z0: z0, x1: st.x1 + w, z1: z1),       // to its right
         VenueArea(x0: st.x0 - w, z0: z0, x1: st.x0, z1: z1),       // to its left
         VenueArea(x0: x0, z0: st.z0 - d, x1: x1, z1: st.z0),       // behind it
-    ].filter { inside($0, p) && !overlapsStage($0, st) }
-        .min { abs($0.x0 - x0) + abs($0.z0 - z0) < abs($1.x0 - x0) + abs($1.z0 - z0) }
+    ]
+    func moved(_ c: VenueArea) -> CGFloat {
+        let dx: CGFloat = abs(c.x0 - x0)
+        let dz: CGFloat = abs(c.z0 - z0)
+        return dx + dz
+    }
+    let legal: [VenueArea] = candidates.filter { inside($0, p) && !overlapsStage($0, st) }
+    let out: VenueArea? = legal.min { moved($0) < moved($1) }
     if let out { return out }
     if p.maxZ <= st.z1 { return r } // no floor in front of the stage at all; the room bounds rule this out
     let (f0, f1) = span(st.z1, st.z1 + d, st.z1, p.maxZ)
@@ -335,8 +346,9 @@ private let subIDRule = /^[a-z0-9-]{1,32}$/
 private let hexRule = /^#[0-9A-Fa-f]{6}$/
 
 private func areaOk(_ a: VenueArea, _ p: VenuePlan) -> Bool {
-    [a.x0, a.z0, a.x1, a.z1].allSatisfy(\.isFinite) && a.x0 < a.x1 && a.z0 < a.z1
-        && a.x0 >= p.minX && a.x1 <= p.maxX && a.z0 >= p.minZ && a.z1 <= p.maxZ
+    let finite: Bool = [a.x0, a.z0, a.x1, a.z1].allSatisfy(\.isFinite)
+    let ordered: Bool = a.x0 < a.x1 && a.z0 < a.z1
+    return finite && ordered && inside(a, p)
 }
 
 extension PartyDraft {
@@ -349,9 +361,12 @@ extension PartyDraft {
         var zoneIDs: [String] = []
         if let plan = venuePlan {
             let coords = [plan.minX, plan.maxX, plan.minZ, plan.maxZ]
-            let roomOk = coords.allSatisfy { $0.isFinite && (-500...500).contains($0) }
-                && plan.minX < plan.maxX && plan.minZ < plan.maxZ
-                && plan.maxX - plan.minX <= 500 && plan.maxZ - plan.minZ <= 500
+            let limit: CGFloat = 500
+            let inRange: Bool = coords.allSatisfy { $0.isFinite && abs($0) <= limit }
+            let ordered: Bool = plan.minX < plan.maxX && plan.minZ < plan.maxZ
+            let width: CGFloat = plan.maxX - plan.minX
+            let depth: CGFloat = plan.maxZ - plan.minZ
+            let roomOk = inRange && ordered && width <= limit && depth <= limit
             if !roomOk {
                 bad("venue_plan")
             } else {

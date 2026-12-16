@@ -164,6 +164,8 @@ final class OrganizerStore {
     private(set) var overview: OrganizerOverview?
     private(set) var error: String?
     private(set) var isLoading = false
+    /// The server allows at most this many payment receivers (team admins) per party.
+    static let maxReceivers = 4
 
     var parties: [PartyTotals] { overview?.parties ?? [] }
     /// Super admins, and party admins for their own party's team (the server checks the party).
@@ -230,8 +232,9 @@ final class OrganizerStore {
                 .rpc("party_admin_set", params: Params(p_eid: eid, p_email: address, p_add: add)).execute().value
             if r.ok { await refresh(); return nil }
             switch r.code {
-            case "NOT_ADMIN": return "Only this party's admins can change its team."
+            case "NOT_ADMIN": return "Only this party's admins can change its payment receivers."
             case "BAD_REQUEST": return "Check the email and try again."
+            case "TOO_MANY_RECEIVERS": return "A party can have up to \(Self.maxReceivers) payment receivers. Remove one before adding another."
             default: return OrganizerMessages.forCode(r.code)
             }
         } catch {

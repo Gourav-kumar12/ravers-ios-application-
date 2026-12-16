@@ -67,6 +67,7 @@ struct PartyDraft: Equatable {
         if name.trimmingCharacters(in: .whitespaces).isEmpty || name.count > 80 { out.append("Name: 1–80 characters.") }
         if venue.trimmingCharacters(in: .whitespaces).isEmpty || venue.count > 120 { out.append("Venue: 1–120 characters.") }
         if city.trimmingCharacters(in: .whitespaces).isEmpty || city.count > 60 { out.append("City: 1–60 characters.") }
+        if address.count > 200 { out.append("Address: 200 characters or fewer.") }
         if endsAt <= startsAt { out.append("Ends must be after starts.") }
         if passes.isEmpty || passes.count > 20 { out.append("Add 1–20 passes.") }
         var seen = Set<String>()
@@ -75,7 +76,12 @@ struct PartyDraft: Equatable {
                 out.append("Pass \(i + 1): a unique short id (letters, numbers, dashes).")
             }
             if p.name.trimmingCharacters(in: .whitespaces).isEmpty { out.append("Pass \(i + 1): add a name.") }
-            if !(1...1_000_000).contains(Int(p.price) ?? 0) { out.append("Pass \(i + 1): price ₹1–₹10,00,000.") }
+            if Int(p.price) == 0 {
+                // Host a Party requests may ask for free tickets; the server only publishes priced passes.
+                out.append("Pass \(i + 1): free tickets can't be published yet. Set a price of at least ₹1.")
+            } else if !(1...1_000_000).contains(Int(p.price) ?? 0) {
+                out.append("Pass \(i + 1): price ₹1–₹10,00,000.")
+            }
             if !(1...100_000).contains(Int(p.capacity) ?? 0) { out.append("Pass \(i + 1): capacity 1–1,00,000.") }
         }
         for (i, s) in lineup.enumerated() where s.time.trimmingCharacters(in: .whitespaces).isEmpty || s.artist.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -248,6 +254,10 @@ final class PartyEditorStore {
         case "PASS_SOLD": return "A pass that has sales can't be removed, repriced or cut below what's sold."
         case "BAD_REQUEST":
             if r.field == "id" { return "That page id can't be used (it may already exist). Pick another." }
+            if r.field == "passes.price" {
+                return "Free tickets can't be published yet; set a price of at least ₹1 on every pass" + (r.index.map { " (pass #\($0 + 1))" } ?? "") + "."
+            }
+            if r.field == "address" { return "Shorten the address to 200 characters or fewer, then publish." }
             if let field = r.field, field.hasPrefix("venue_plan") || field == "passes.zone_id" {
                 return venueProblemMessage(field) + (r.index.map { " (#\($0 + 1))" } ?? "")
             }

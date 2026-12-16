@@ -1,3 +1,13 @@
 
 # Local secrets (Supabase keys) — never commit
 **/Secrets.xcconfig
+
+# macOS / Xcode per-user files
+.DS_Store
+xcuserdata/
+*.xcuserstate
+*.xcworkspacedata.xml
+*.xcbkptlist.xml
+
+# Local Claude settings
+.claude/settings.local.json

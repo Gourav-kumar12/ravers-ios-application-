@@ -83,7 +83,7 @@ struct RaveTokensIntro: View {
     private var pageText: some View {
         let p = introPages[page]
         return VStack(spacing: RvSpace.m) {
-            (Text(p.line1.uppercased() + "\n") + Text(p.accent.uppercased()).foregroundColor(Rv.red) + Text(p.tail.uppercased()))
+            Text("\(Text(p.line1.uppercased() + "\n"))\(Text(p.accent.uppercased()).foregroundColor(Rv.red))\(Text(p.tail.uppercased()))")
                 .font(RvFontFace.display(28, weight: 700)).tracking(-0.03 * 28)
                 .foregroundStyle(Rv.text).multilineTextAlignment(.center).lineSpacing(0)
                 .accessibilityAddTraits(.isHeader)

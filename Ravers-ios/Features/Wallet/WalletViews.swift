@@ -157,11 +157,10 @@ private struct AmountKeypad: View {
                 else { Image(systemName: "delete.left").font(.system(size: 22)).foregroundStyle(Rv.text) }
             }
             .frame(maxWidth: .infinity).frame(height: 64)
-            .background(RoundedRectangle(cornerRadius: RvRadius.m).fill(Rv.surface))
-            .overlay(RoundedRectangle(cornerRadius: RvRadius.m).stroke(Rv.hairline))
+            .glassEffect(RvGlass.standard, in: RoundedRectangle(cornerRadius: RvRadius.m))
             .contentShape(Rectangle())
         }
-        .buttonStyle(RvPressStyle())
+        .buttonStyle(RvGlassPressStyle())
         .accessibilityLabel(spoken)
     }
 }

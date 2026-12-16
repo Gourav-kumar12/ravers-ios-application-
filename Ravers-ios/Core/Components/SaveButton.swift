@@ -2,7 +2,7 @@
 //  SaveButton.swift
 //  Raverse-ios
 //
-//  The circular bookmark button on product/event cards.
+//  The circular Liquid Glass bookmark button on product/event cards.
 //
 
 import SwiftUI
@@ -18,9 +18,9 @@ struct SaveButton: View {
                 .font(.brand(size: 15, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 40, height: 40)
-                .background(.white.opacity(0.06), in: Circle())
-                .overlay(Circle().stroke(Color.rvBorder))
+                .glassEffect(RvGlass.standard, in: Circle())
         }
+        .buttonStyle(RvGlassPressStyle())
     }
 }
 

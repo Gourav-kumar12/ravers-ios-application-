@@ -216,7 +216,7 @@ struct ProfileField: View {
             }
             .padding(.horizontal, RvSpace.l).padding(.vertical, RvSpace.m)
             .frame(minHeight: multiline ? 108 : 52, alignment: multiline ? .topLeading : .leading)
-            .background(RoundedRectangle(cornerRadius: RvRadius.s).fill(Rv.surface0))
+            .glassEffect(RvGlass.standard, in: RoundedRectangle(cornerRadius: RvRadius.s, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: RvRadius.s)
                 .stroke(error != nil ? Rv.red : (focused ? Rv.borderStrong : Rv.border)))
             .animation(.easeOut(duration: 0.15), value: focused)
@@ -243,12 +243,11 @@ struct ProfileSelectChip: View {
             Text(text).rvStyle(RvType.label).foregroundStyle(selected ? Rv.onRed : Rv.text).lineLimit(1)
                 .padding(.horizontal, 16)
                 .frame(minHeight: 40)
-                .background(Capsule().fill(selected ? Rv.red : Rv.overlay))
-                .overlay(Capsule().stroke(selected ? Rv.red : Rv.border))
+                .glassEffect(selected ? RvGlass.primary : RvGlass.standard, in: Capsule())
                 .frame(minHeight: RvSpace.touch)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(RvPressStyle(scale: 0.95))
+        .buttonStyle(RvGlassPressStyle())
         .disabled(!enabled)
         .animation(.easeOut(duration: 0.15), value: selected)
         .accessibilityAddTraits(selected ? .isSelected : [])

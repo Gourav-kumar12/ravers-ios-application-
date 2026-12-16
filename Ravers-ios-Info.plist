@@ -40,11 +40,22 @@
 		<string>snapmint</string>
 	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Send and receive signed Ravers token transfers with nearby phones without internet.</string>
+	<string>Find ravers nearby, chat with matches and your Offline Groups (with iPhone and Android friends) and send Ravers tokens to phones close by, even without internet.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_ravers-near._tcp</string>
+		<string>_ravers-near._udp</string>
+		<string>_ravers-grp._tcp</string>
+		<string>_ravers-grp._udp</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Scan Pay codes, Receive codes and party passes at the door.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Confirm it's you before paying with or sending Rave Tokens.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Find ravers at the same party, and chat with your matches and Offline Groups over Wi-Fi, even without internet.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Find parties in your city, and share a pin with your Offline Group when you choose to. Your location is never tracked in the background.</string>
 	<key>SUPABASE_ANON_KEY</key>
 	<string>$(SUPABASE_ANON_KEY)</string>
 	<key>SUPABASE_URL</key>

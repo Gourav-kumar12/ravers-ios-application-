@@ -17,7 +17,12 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const GATEWAY = 'cashfree';
-const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+const headers = {
+  'Content-Type': 'application/json',
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+};
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
 
 const admin = createClient(
@@ -40,7 +45,13 @@ class GatewayError extends Error {}
 
 async function rpc(name: string, args: Record<string, unknown>) {
   const { data, error } = await admin.rpc(name, args);
-  if (error) throw new Error(error.message);
+  if (error) {
+    // P0001 = our own `raise exception '...'` messages, written for customers.
+    // Anything else (constraint names, SQL details) is logged, never returned.
+    if (error.code === 'P0001') throw new Error(error.message);
+    console.error(`${name} failed:`, error.code, error.message);
+    throw new GatewayError('Database error');
+  }
   return data;
 }
 
@@ -165,8 +176,13 @@ Deno.serve(async (request) => {
 
     const text = await request.text();
     if (text.length > 200_000) return json({ error: 'Request too large.' }, 413);
-    const body = JSON.parse(text);
-    if (!isUUID(body.id)) return json({ error: 'Invalid order identifier.' }, 400);
+    let body: Record<string, unknown>;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      return json({ error: 'Invalid request.' }, 400);
+    }
+    if (!body || typeof body !== 'object' || !isUUID(body.id)) return json({ error: 'Invalid order identifier.' }, 400);
 
     if (body.action === 'create') return json(await handleCreate(user, body));
     if (body.action === 'status') return json(await handleStatus(user.id, body.id));

@@ -20,6 +20,8 @@ private func stepOf(_ problem: String, in draft: PartyDraft) -> EditorStep {
 
 private let cancelConfirm = "Refunds every pass as Rave Tokens. This can't be undone."
 private let cancelledNote = "This party is cancelled and can't be changed."
+/// Bundled posters a party can use (`poster_path` = `bundled:<name>`).
+private let stockPosters = ["party-confetti", "party-neon-hands", "party-fairy-lights"]
 
 struct PartyEditorView: View {
     let store: PartyEditorStore
@@ -155,6 +157,24 @@ struct PartyEditorView: View {
                     }
                 }
             }
+            if enabled {
+                Eyebrow("Or use a stock image", color: Rv.textDim).padding(.top, RvSpace.xs)
+                HStack(spacing: RvSpace.s) {
+                    ForEach(stockPosters, id: \.self) { name in
+                        let selected = draft.posterPath == "bundled:\(name)"
+                        Button { draft.posterPath = "bundled:\(name)" } label: {
+                            Image(name).resizable().scaledToFill()
+                                .frame(maxWidth: .infinity).frame(height: 64).clipped()
+                                .clipShape(RoundedRectangle(cornerRadius: RvRadius.s))
+                                .overlay(RoundedRectangle(cornerRadius: RvRadius.s).stroke(selected ? Rv.red : Rv.hairline, lineWidth: selected ? 2 : 1))
+                        }
+                        .buttonStyle(RvPressStyle(scale: 0.97))
+                        .disabled(uploading)
+                        .accessibilityLabel("Stock poster \(name.replacingOccurrences(of: "party-", with: "").replacingOccurrences(of: "-", with: " "))")
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+            }
         }
         OrgField(label: "Name", text: $draft.name, placeholder: "VOID FREQUENCY", capitalization: .words,
                  enabled: enabled && !uploading, error: fieldError("Name:"))
@@ -166,7 +186,8 @@ struct PartyEditorView: View {
             .onChange(of: draft.id) { _, v in if v != PartyDraft.slug(draft.name) { idFollowsName = false } }
         OrgField(label: "Venue", text: $draft.venue, placeholder: "The Warehouse", capitalization: .words, enabled: enabled, error: fieldError("Venue:"))
         OrgField(label: "City", text: $draft.city, placeholder: "Pune", capitalization: .words, enabled: enabled, error: fieldError("City:"))
-        OrgField(label: "Address", text: $draft.address, placeholder: "Street, area", capitalization: .sentences, enabled: enabled)
+        OrgField(label: "Address", text: $draft.address, placeholder: "Street, area", capitalization: .sentences, enabled: enabled,
+                 error: fieldError("Address:"))
         OrgDateField(label: "Starts", date: $draft.startsAt, enabled: enabled)
         OrgDateField(label: "Ends", date: $draft.endsAt, enabled: enabled, hint: fieldError("Ends") ?? "India time")
         OrgField(label: "Genres", text: $draft.genres, placeholder: "Techno, Hard Groove", capitalization: .words,

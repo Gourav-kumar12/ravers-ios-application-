@@ -65,7 +65,7 @@ private struct AuthEmailStep: View {
     var body: some View {
         @Bindable var auth = auth
         VStack(alignment: .leading, spacing: RvSpace.xl) {
-            AuthStepHeader(eyebrow: "SIGN IN · 01/02", title: "WHAT'S YOUR\nEMAIL?",
+            AuthStepHeader(eyebrow:"" , title: "WHAT'S YOUR\nEMAIL?",
                            subtitle: "We'll email you a six-digit code to sign in. No password needed.")
             VStack(alignment: .leading, spacing: RvSpace.s) {
                 AuthEmailField(text: $auth.emailAddress, enabled: !auth.isLoading, error: auth.errorMessage) {

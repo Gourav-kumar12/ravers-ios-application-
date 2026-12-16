@@ -122,11 +122,49 @@ struct RvPressStyle: ButtonStyle {
     }
 }
 
+// MARK: - Liquid Glass (iOS 26)
+
+/// The app's Liquid Glass recipes. Every shared button uses these, so the look changes in one place.
+enum RvGlass {
+    /// Main call to action: red-tinted glass, keeps the brand red.
+    static let primary: Glass = .regular.tint(Rv.red).interactive()
+    /// Secondary actions and icon buttons: clear dark glass.
+    static let standard: Glass = .regular.interactive()
+    /// Destructive actions: clear glass with a faint red tint (the label is red).
+    static let destructive: Glass = .regular.tint(Rv.red.opacity(0.22)).interactive()
+    /// Black tint strength for the floating dark glass panel, so text on it stays readable over photos.
+    static let panelLift: Double = 0.35
+}
+
+extension View {
+    /// A floating dark Liquid Glass panel, inset from the screen edges with the page visible beneath it.
+    func rvGlassPanel(maxWidth: CGFloat = 560) -> some View {
+        self
+            .padding(.horizontal, RvSpace.l).padding(.vertical, RvSpace.m)
+            .frame(maxWidth: maxWidth)
+            .glassEffect(.regular.tint(.black.opacity(RvGlass.panelLift)),
+                         in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+            .padding(.horizontal, RvSpace.s)
+            .padding(.bottom, RvSpace.xs)
+            .frame(maxWidth: .infinity)
+    }
+}
+
+/// For buttons whose label carries `.glassEffect(... .interactive())`: the glass itself flexes on touch,
+/// so the style only dims the label a touch instead of scaling it.
+struct RvGlassPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.92 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
 // MARK: - Buttons
 
 enum RvButtonVariant { case primary, secondary, ghost, destructive }
 
-/// The app's button (Android RvButton): 56pt, 16pt corners, red gradient for primary.
+/// The app's button (Android RvButton): a Liquid Glass capsule, red-tinted for primary.
 struct RvButton: View {
     let title: String
     var variant: RvButtonVariant = .primary
@@ -143,7 +181,15 @@ struct RvButton: View {
     }
 
     private var content: Color {
-        switch variant { case .primary: Rv.onRed; case .secondary, .ghost: Rv.text; case .destructive: Rv.red }
+        switch variant { case .primary: Rv.onRed; case .secondary, .ghost: Rv.text; case .destructive: Rv.redText }
+    }
+
+    private var glass: Glass {
+        switch variant {
+        case .primary: RvGlass.primary
+        case .secondary, .ghost: RvGlass.standard
+        case .destructive: RvGlass.destructive
+        }
     }
 
     var body: some View {
@@ -160,18 +206,10 @@ struct RvButton: View {
                 }
             }
             .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
-            .background {
-                let shape = RoundedRectangle(cornerRadius: RvRadius.m)
-                switch variant {
-                case .primary: shape.fill(Rv.redCTA)
-                case .secondary: shape.fill(Rv.surface2).overlay(shape.stroke(Rv.border))
-                case .ghost: shape.stroke(Rv.border)
-                case .destructive: shape.stroke(Rv.red.opacity(0.55))
-                }
-            }
-            .contentShape(Rectangle())
+            .glassEffect(glass, in: Capsule())
+            .contentShape(Capsule())
         }
-        .buttonStyle(RvPressStyle())
+        .buttonStyle(RvGlassPressStyle())
         .disabled(!enabled || loading)
         .opacity(enabled || loading ? 1 : 0.4)
         .accessibilityLabel(title)
@@ -179,7 +217,8 @@ struct RvButton: View {
     }
 }
 
-/// Round icon button with a 48pt touch target (Android CircleIconButton).
+/// Round Liquid Glass icon button with a 48pt touch target (Android CircleIconButton).
+/// `background` is kept for older call sites; glass replaces the fill (it reads over photos on its own).
 struct CircleIconButton: View {
     let symbol: String
     var size: CGFloat = 40
@@ -201,12 +240,11 @@ struct CircleIconButton: View {
                 .font(.system(size: iconSize, weight: .semibold))
                 .foregroundStyle(tint)
                 .frame(width: size, height: size)
-                .background(Circle().fill(background))
-                .overlay(Circle().stroke(Rv.border))
+                .glassEffect(RvGlass.standard, in: Circle())
                 .frame(width: max(size, RvSpace.touch), height: max(size, RvSpace.touch))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(RvPressStyle(scale: 0.9))
+        .buttonStyle(RvGlassPressStyle())
         .accessibilityLabel(label)
     }
 }
@@ -331,16 +369,28 @@ struct RvCard<Content: View>: View {
     var padding: CGFloat = RvSpace.l
     var radius: CGFloat = RvRadius.m
     var color: Color = Rv.surface
+    /// Liquid Glass instead of the flat fill (`color` is then ignored).
+    var glass = true
     @ViewBuilder var content: Content
-    init(padding: CGFloat = RvSpace.l, radius: CGFloat = RvRadius.m, color: Color = Rv.surface, @ViewBuilder content: () -> Content) {
-        self.padding = padding; self.radius = radius; self.color = color; self.content = content()
+    init(padding: CGFloat = RvSpace.l, radius: CGFloat = RvRadius.m, color: Color = Rv.surface, glass: Bool = true,
+         @ViewBuilder content: () -> Content) {
+        self.padding = padding; self.radius = radius; self.color = color; self.glass = glass; self.content = content()
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) { content }
-            .padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: radius).fill(color))
-            .overlay(RoundedRectangle(cornerRadius: radius).stroke(Rv.hairline))
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if glass {
+            VStack(alignment: .leading, spacing: 0) { content }
+                .padding(padding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .glassEffect(.regular.tint(color.opacity(0.55)), in: shape)
+                .overlay(shape.stroke(Rv.hairline))
+        } else {
+            VStack(alignment: .leading, spacing: 0) { content }
+                .padding(padding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(shape.fill(color))
+                .overlay(shape.stroke(Rv.hairline))
+        }
     }
 }
 
@@ -364,9 +414,9 @@ struct PriceText: View {
 /// Small translucent capsule label (genres, statuses).
 struct RvChip: View {
     let text: String
-    var background: Color = .white.opacity(0.10)
+    var background: Color = Rv.surface2.opacity(0.84)
     var color: Color = Rv.text
-    init(_ text: String, background: Color = .white.opacity(0.10), color: Color = Rv.text) {
+    init(_ text: String, background: Color = Rv.surface2.opacity(0.84), color: Color = Rv.text) {
         self.text = text; self.background = background; self.color = color
     }
     var body: some View {

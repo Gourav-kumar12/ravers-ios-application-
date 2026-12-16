@@ -38,7 +38,7 @@ enum CheckInLook: Equatable {
         let who = [r.pass, r.quantity.map { "admits \(Self.people($0).lowercased())" }].compactMap { $0 }.joined(separator: " · ")
         switch r.code {
         case "ALREADY_USED":
-            let when = r.usedAt.flatMap(PartyRow.date).map { "Scanned in at \($0.formatted(date: .omitted, time: .shortened))" }
+            let when = r.usedAt.flatMap { PartyRow.date($0) }.map { "Scanned in at \($0.formatted(date: .omitted, time: .shortened))" }
             let detail = [when, who.isEmpty ? nil : who].compactMap { $0 }.joined(separator: " · ")
             self = .refuse(title: "ALREADY USED", detail: detail.isEmpty ? nil : detail)
         case "WRONG_PARTY": self = .refuse(title: "WRONG PARTY", detail: r.party.map { "This pass is for \($0)." })

@@ -99,7 +99,7 @@ final class TokenDeviceKeys: TokenDeviceSigning {
             insert.removeValue(forKey: kSecReturnData as String)
             insert.removeValue(forKey: kSecMatchLimit as String)
             insert[kSecValueData as String] = encoded
-            insert[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            insert[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
             guard SecItemAdd(insert as CFDictionary, nil) == errSecSuccess else { throw TokenError.message("Couldn't securely set up this wallet device.") }
             key = created; deviceID = device
         } else {

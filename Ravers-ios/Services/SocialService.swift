@@ -16,9 +16,15 @@ protocol SocialServicing {
     func sendEvent(_ text: String, id: UUID, eventID: String) async throws
     func sampleHistory() async throws -> SampleSocialSnapshot?
     func saveSampleHistory(_ history: SampleSocialHistory, revision: Int) async throws -> SampleSocialSnapshot
+    /// Registers this phone's nearby public key for the signed-in account (`nearby_key_register`).
+    func registerNearbyKey(_ publicKey: String) async throws
+    /// Nearby public keys per account, for up to 100 accounts (`nearby_keys`). Lowercased ids.
+    func nearbyKeys(_ users: [String]) async throws -> [String: [String]]
 }
 
 extension SocialServicing {
+    func registerNearbyKey(_ publicKey: String) async throws { throw SocialError.unavailable }
+    func nearbyKeys(_ users: [String]) async throws -> [String: [String]] { throw SocialError.unavailable }
     func sampleHistory() async throws -> SampleSocialSnapshot? { throw SocialError.unavailable }
     func saveSampleHistory(_ history: SampleSocialHistory, revision: Int) async throws -> SampleSocialSnapshot {
         throw SocialError.unavailable
@@ -89,6 +95,19 @@ final class SocialService: SocialServicing {
         try checkOwner(userID, client)
         for index in rows.indices { rows[index].raver = try photo(rows[index].raver, client: client) }
         return rows
+    }
+    func registerNearbyKey(_ publicKey: String) async throws {
+        let (client, userID) = try await client()
+        try await client.rpc("nearby_key_register", params: ["p_public_key": publicKey]).execute()
+        try checkOwner(userID, client)
+    }
+    func nearbyKeys(_ users: [String]) async throws -> [String: [String]] {
+        struct Row: Decodable { let user_id: String; let public_key: String }
+        guard !users.isEmpty else { return [:] }
+        let (client, userID) = try await client()
+        let rows: [Row] = try await client.rpc("nearby_keys", params: ["p_users": Array(users.prefix(100))]).execute().value
+        try checkOwner(userID, client)
+        return Dictionary(grouping: rows, by: { $0.user_id.lowercased() }).mapValues { $0.map(\.public_key) }
     }
     func swipe(_ raverID: String, action: String) async throws {
         let (client, userID) = try await client()

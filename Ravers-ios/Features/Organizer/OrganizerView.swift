@@ -8,7 +8,7 @@ import SwiftUI
 private let organizerPollSeconds: Double = 5
 
 /// "SAT, 28 NOV · 9:00 PM" from a server timestamp.
-func organizerPartyDate(_ startsAt: String?) -> String? { startsAt.flatMap(PartyRow.date).map(Fmt.dateBadge) }
+func organizerPartyDate(_ startsAt: String?) -> String? { startsAt.flatMap { PartyRow.date($0) }.map { Fmt.dateBadge($0) } }
 
 /// The editor's chip for a party status: "Draft", "Live", "Cancelled".
 func partyStatusLabel(_ status: String) -> String {
@@ -105,6 +105,7 @@ struct OrganizerView: View {
     }
 
     @ViewBuilder private var rows: some View {
+        if store.role == .superAdmin { HostPartyRequestsEntry() }
         if store.role == .superAdmin || store.canCreateParty || !store.editablePages(editor.pages).isEmpty {
             partyPages
         }
@@ -116,7 +117,7 @@ struct OrganizerView: View {
             RvEmptyState(symbol: "party.popper", title: "No parties yet",
                          message: store.hasPartyPass
                              ? "Use Create party to add yours. You can create one party with your pass."
-                             : "Your parties show here once RAVERS.IN makes you an admin of one.")
+                             : "Your parties show here once RAVERS.IN makes you an admin of one, or publishes a party you hosted.")
         } else {
             SectionHeader("Parties")
             ForEach(store.parties) { party in
@@ -124,6 +125,20 @@ struct OrganizerView: View {
                     .buttonStyle(RvPressStyle(scale: 0.98))
             }
         }
+        NavigationLink { HostPartyView() } label: {
+            HStack(spacing: RvSpace.s) {
+                Image(systemName: "plus.circle.fill").foregroundStyle(Rv.red)
+                Text("Host a Party").rvStyle(RvType.titleS).foregroundStyle(Rv.text)
+                Spacer(minLength: 0)
+                Text("Send a new party for review").rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted).lineLimit(1)
+                ProfileChevron()
+            }
+            .padding(RvSpace.l)
+            .background(RoundedRectangle(cornerRadius: RvRadius.m, style: .continuous).fill(Rv.surface))
+            .overlay(RoundedRectangle(cornerRadius: RvRadius.m, style: .continuous).stroke(Rv.hairline))
+        }
+        .buttonStyle(RvPressStyle(scale: 0.98))
+        .padding(.top, RvSpace.s)
     }
 
     /// "Create party" (super admins, pass holders) and the party pages the caller may edit, with status and Edit.
@@ -256,7 +271,7 @@ private struct PartyCard: View {
                 VStack(alignment: .leading, spacing: RvSpace.xs) {
                     if let d = organizerPartyDate(party.startsAt) { Eyebrow(d) }
                     Text(party.name).rvStyle(RvType.titleM).foregroundStyle(Rv.text).lineLimit(2).multilineTextAlignment(.leading)
-                    Text(plural(party.admins.filter(\.isPartyAdmin).count, "admin", "admins")
+                    Text(plural(party.admins.filter(\.isPartyAdmin).count, "receiver", "receivers")
                          + " · \(party.admitted)" + (party.expected > 0 ? " / \(party.expected)" : "") + " inside")
                         .rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
                 }
@@ -287,6 +302,8 @@ struct OrganizerPartyView: View {
     @State private var checkingIn = false
     @State private var editor = PartyEditorStore()
     @State private var editingPage = false
+    /// The organizer who hosted this party through Host a Party (not counted as a payment receiver).
+    @State private var organizerID: String?
 
     private var party: PartyTotals? { store.parties.first { $0.eid == eid } }
 
@@ -312,7 +329,11 @@ struct OrganizerPartyView: View {
             }
         }
         .task { await editor.loadPages() }
-        .orgConfirmDialog(removing != nil, title: "Remove admin?",
+        .task(id: party?.eventRef) {
+            guard let ref = party?.eventRef else { return }
+            organizerID = await HostPartyService.organizerID(forParty: ref, me: store.userID, superAdmin: store.role == .superAdmin)
+        }
+        .orgConfirmDialog(removing != nil, title: "Remove payment receiver?",
                           message: removing.map { "\($0.label) will no longer be able to take payments at \(party?.name ?? "this party")." },
                           confirmTitle: "REMOVE", loading: busy,
                           onConfirm: {
@@ -356,15 +377,23 @@ struct OrganizerPartyView: View {
                 .rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
         }
         .accessibilityElement(children: .combine)
-        SectionHeader("Team")
-        Text("Payments taken and guests let in by each member.").rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
+        // The organizer who hosted the party doesn't count toward the 4.
+        let receivers = party.admins.filter { $0.isPartyAdmin && $0.userId.lowercased() != organizerID }.count
+        let full = receivers >= OrganizerStore.maxReceivers
+        HStack(spacing: RvSpace.s) {
+            SectionHeader("Payment receivers")
+            RvChip("\(receivers) of \(OrganizerStore.maxReceivers)", background: full ? Rv.red.opacity(0.18) : .white.opacity(0.10))
+        }
+        Text("The people who take payments and let guests in. Each shows what they received and how many payments.")
+            .rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
         if party.admins.isEmpty {
-            Text("No admins yet.").rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
+            Text("No payment receivers yet.").rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
         } else {
             RvCard(padding: 0) {
                 ForEach(Array(party.admins.enumerated()), id: \.element.id) { i, admin in
                     if i > 0 { RvDivider() }
                     AdminRow(rank: i + 1, admin: admin, you: admin.userId.lowercased() == store.userID,
+                             organizer: admin.userId.lowercased() == organizerID,
                              onRemove: store.canManageAdmins && admin.isPartyAdmin && admin.email?.isEmpty == false
                                  && admin.userId.lowercased() != store.userID
                                  ? { removing = admin } : nil)
@@ -374,11 +403,13 @@ struct OrganizerPartyView: View {
         }
         if store.canManageAdmins {
             VStack(alignment: .leading, spacing: RvSpace.m) {
-                SectionHeader("Add to team")
+                SectionHeader("Add a payment receiver")
                 OrgField(label: "Email", text: $email, placeholder: "name@example.com", keyboard: .emailAddress,
-                         enabled: !busy, hint: "They need a RAVERS account with this email.")
+                         enabled: !busy && !full,
+                         hint: full ? "This party has \(OrganizerStore.maxReceivers) payment receivers, the most allowed. Remove one to add someone else."
+                                    : "They need a RAVERS account with this email.")
                     .onChange(of: email) { _, _ in message = nil }
-                RvButton("ADD ADMIN", enabled: !email.trimmingCharacters(in: .whitespaces).isEmpty,
+                RvButton("ADD RECEIVER", enabled: !full && !email.trimmingCharacters(in: .whitespaces).isEmpty,
                          loading: busy && removing == nil, symbol: "person.badge.plus", height: 48) {
                     setAdmin(email, add: true)
                 }
@@ -410,11 +441,12 @@ private struct AdminRow: View {
     let rank: Int
     let admin: AdminTotal
     let you: Bool
+    var organizer = false
     let onRemove: (() -> Void)?
 
     private var former: Bool { !admin.isPartyAdmin && !you }
     private var last: String? {
-        admin.lastAt.flatMap(PartyRow.date).map { "last " + $0.formatted(date: .omitted, time: .shortened) }
+        admin.lastAt.flatMap { PartyRow.date($0) }.map { "last " + $0.formatted(date: .omitted, time: .shortened) }
     }
     private var payments: String { plural(admin.receipts, "payment", "payments") }
     private var entries: String { admin.checkedIn == 1 ? "1 entry" : "\(admin.checkedIn) entries" }
@@ -427,6 +459,7 @@ private struct AdminRow: View {
                     HStack(spacing: RvSpace.s) {
                         Text(admin.label).rvStyle(RvType.titleS).foregroundStyle(Rv.text).lineLimit(1)
                         if you { RvChip("You", background: Rv.red.opacity(0.18)) }
+                        if organizer { RvChip("Organizer", color: Rv.textMuted) }
                         if former { RvChip("Former", color: Rv.textMuted) }
                     }
                     Text([entries, payments, last].compactMap { $0 }.joined(separator: " · "))

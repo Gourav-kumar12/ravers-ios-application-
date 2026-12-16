@@ -35,10 +35,14 @@ struct EventDetailView: View {
     /// Rave Tokens (wallet flag only): Pay and Load from this party.
     @State private var showPayKicks = false
     @State private var showLoadKicks = false
+    /// Interested / Going counts and the community block (live).
+    @State private var social: EventSocialStore
+    @State private var communityRoute: CommunityRoute?
 
     init(event: Event) {
         self.event = event
         _plan = State(initialValue: VenuePlanLoader.cached(event.id))
+        _social = State(initialValue: EventSocialStore(partyID: event.id))
     }
 
     private var ticket: Ticket? { vault.ticket(for: event.id) }
@@ -46,7 +50,9 @@ struct EventDetailView: View {
     private var kicks: EventKicks? { wallet.kicks(for: event.id) }
     private var payLive: Bool { canPayLive(kicks, fallbackStart: event.date) }
     private var bookings: [Ticket] { vault.tickets(for: event.id) }
-    private var canBuy: Bool { !salesClosed && !availableTiers.isEmpty }
+    private var canBuy: Bool { !isHosted && !salesClosed && !availableTiers.isEmpty }
+    /// A rave published from Profile > Host a rave: a listing only, with no passes on the server to sell.
+    private var isHosted: Bool { event.id.hasPrefix("hosted-rave-") }
     private var salesClosed: Bool { event.date <= .now }
     private var availableTiers: [Pass] {
         if event.passes.isEmpty && event.fromPrice > 0 {
@@ -66,6 +72,7 @@ struct EventDetailView: View {
                     hero
                     VStack(alignment: .leading, spacing: RvSpace.xxl) {
                         facts
+                        if social.isAvailable { EventInterestRow(store: social, event: event) }
                         if let ticket {
                             VStack(alignment: .leading, spacing: RvSpace.s) {
                                 HeldPassCard(ticket: ticket, onShowQr: { showQr = true }, onOpenVault: openPasses)
@@ -104,6 +111,9 @@ struct EventDetailView: View {
                                      } : nil)
                         if !event.passes.isEmpty { tiers }
                         eventGroup
+                        if social.isAvailable {
+                            EventCommunitySection(store: social, event: event) { communityRoute = $0 }
+                        }
                         Color.clear.frame(height: barClearance)
                     }
                     .frame(maxWidth: contentMaxWidth)
@@ -119,6 +129,9 @@ struct EventDetailView: View {
         .overlay(alignment: .bottom) { ctaBar }
         .toolbar(.hidden, for: .navigationBar)
         .task(id: event.id) { plan = await VenuePlanLoader.load(event.id) }
+        .task { await social.start() }
+        .onDisappear { social.stop() }
+        .navigationDestination(item: $communityRoute) { CommunityDestination(route: $0) }
         // Loads the wallet and open events once when nothing is in memory (a no-op with the wallet off).
         .task { if wallet.isEnabled && (wallet.snapshot == nil || wallet.openEvents.isEmpty) && !wallet.isLoading { await wallet.refresh() } }
         .fullScreenCover(isPresented: $showPayKicks) { PayFlowView() }
@@ -148,6 +161,15 @@ struct EventDetailView: View {
 
     private var topBar: some View {
         RvTopBar(overImage: true, onBack: { dismiss() }) {
+            ShareLink(item: "\(event.name) · \(event.venue), \(event.city) · \(Fmt.dateBadge(event.date)) — on RAVERS.IN") {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 18, weight: .semibold)).foregroundStyle(Rv.text)
+                    .frame(width: 40, height: 40)
+                    .glassEffect(RvGlass.standard, in: Circle())
+                    .frame(width: RvSpace.touch, height: RvSpace.touch)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Share \(event.name)")
             CircleIconButton(isSaved ? "bookmark.fill" : "bookmark",
                              label: isSaved ? "Remove \(event.name) from saved" : "Save \(event.name)",
                              tint: isSaved ? Rv.red : Rv.text, background: .black.opacity(0.45)) {
@@ -164,10 +186,30 @@ struct EventDetailView: View {
 
     // MARK: - CTA bar
 
+    /// Replaces SOLD OUT on a hosted rave (Android HostedNotice): it was never ticketed.
+    private struct HostedRaveNotice: View {
+        var body: some View {
+            HStack(spacing: RvSpace.m) {
+                Rectangle().fill(Rv.red).frame(width: 3, height: 34)
+                VStack(alignment: .leading, spacing: RvSpace.xxs) {
+                    Eyebrow("Hosted by you", color: Rv.red)
+                    Text("This is a free listing, so passes can't be booked here. Ticketed parties are published from Organizer.")
+                        .rvStyle(RvType.bodyS).foregroundStyle(Rv.textMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 56)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
     private var ctaBar: some View {
         EventFrostedBar {
             Group {
-                if let ticket, ticket.isActive, payLive {
+                if isHosted {
+                    HostedRaveNotice()
+                } else if let ticket, ticket.isActive, payLive {
                     HStack(spacing: RvSpace.s) {
                         RvButton("VIEW PASS", variant: .secondary, symbol: "qrcode") { showQr = true }
                         RvButton("PAY") { showPayKicks = true }
@@ -188,6 +230,9 @@ struct EventDetailView: View {
                         bookingTierID = nil
                         showBooking = true
                     }
+                } else if event.passes.isEmpty {
+                    // No passes on the page yet: not the same as sold out.
+                    RvButton("TICKETS COMING SOON", variant: .secondary, enabled: false) {}
                 } else {
                     RvButton("SOLD OUT", variant: .secondary, enabled: false) {}
                 }
@@ -217,6 +262,7 @@ struct EventDetailView: View {
             ], startPoint: .top, endPoint: .bottom)
             Rv.background.opacity(0.7 * collapse)
             VStack(alignment: .leading, spacing: RvSpace.m) {
+                EventWhenBadge(date: event.date)
                 if !event.genres.isEmpty {
                     HStack(spacing: RvSpace.xs + RvSpace.xxs) { ForEach(event.genres.prefix(3), id: \.self) { RvChip($0) } }
                 }
@@ -257,8 +303,10 @@ struct EventDetailView: View {
                     Text(event.venue).rvStyle(RvType.titleS).foregroundStyle(Rv.text)
                     if !event.city.isEmpty { Text(event.city.uppercased()).rvStyle(RvType.monoS).foregroundStyle(Rv.textDim) }
                 }
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: RvSpace.s)
+                DirectionsButton(event: event)
             }
-            .accessibilityElement(children: .combine)
         }
     }
 

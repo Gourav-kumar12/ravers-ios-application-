@@ -51,8 +51,7 @@ struct EditProfileView: View {
                     .overlay(alignment: .bottomTrailing) {
                         Image(systemName: "camera.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(Rv.onRed)
                             .frame(width: 30, height: 30)
-                            .background(Circle().fill(Rv.red))
-                            .overlay(Circle().stroke(Rv.background, lineWidth: 2))
+                            .glassEffect(RvGlass.primary, in: Circle())
                     }
             }
             .buttonStyle(RvPressStyle(scale: 0.95))

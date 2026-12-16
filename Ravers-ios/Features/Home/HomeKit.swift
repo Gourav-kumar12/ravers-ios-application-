@@ -192,11 +192,10 @@ struct StoreSelectChip: View {
             Text(text).rvStyle(RvType.label).foregroundStyle(selected ? Rv.onRed : Rv.text).lineLimit(1)
                 .padding(.horizontal, 16)
                 .frame(minWidth: 56, minHeight: RvSpace.touch)
-                .background(Capsule().fill(selected ? Rv.red : Rv.overlay))
-                .overlay(Capsule().stroke(selected ? Rv.red : Rv.border))
+                .glassEffect(selected ? RvGlass.primary : RvGlass.standard, in: Capsule())
                 .contentShape(Capsule())
         }
-        .buttonStyle(RvPressStyle(scale: 0.95))
+        .buttonStyle(RvGlassPressStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])
         .animation(.easeOut(duration: 0.15), value: selected)
     }

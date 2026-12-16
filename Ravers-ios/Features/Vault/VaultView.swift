@@ -225,7 +225,7 @@ private struct SummaryCard: View {
     let onCheckout: () -> Void
 
     var body: some View {
-        RvCard {
+        RvCard(radius: 28, glass: true) {
             VStack(alignment: .leading, spacing: RvSpace.m) {
                 HStack {
                     Eyebrow("Items")

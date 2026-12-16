@@ -8,6 +8,10 @@ struct RaverPortrait: View {
                 if let url = URL(string: raver.imageName), url.scheme == "https" {
                     AsyncImage(url: url) { image in image.resizable().scaledToFill() }
                         placeholder: { fallback }
+                } else if let url = URL(string: raver.imageName), url.isFileURL,
+                          let image = UIImage(contentsOfFile: url.path) {
+                    // A photo sent by a phone nearby (see NearbyPartnerService).
+                    Image(uiImage: image).resizable().scaledToFill()
                 } else if !raver.imageName.isEmpty, UIImage(named: raver.imageName) != nil {
                     Image(raver.imageName).resizable().scaledToFill()
                 } else { fallback }

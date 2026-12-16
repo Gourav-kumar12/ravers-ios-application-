@@ -2,7 +2,7 @@
 //  PrimaryButton.swift
 //  Raverse-ios
 //
-//  The app's primary call-to-action — a full-width red gradient button.
+//  The app's primary call-to-action — a full-width red-tinted Liquid Glass button.
 //  Used for "SEND CODE", "ADD TO VAULT", "VIEW THE DROP", etc.
 //
 
@@ -19,9 +19,10 @@ struct PrimaryButton: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 60)
-                .background(RVGradient.redCTA)
-                .clipShape(RoundedRectangle(cornerRadius: 18))
+                .glassEffect(RvGlass.primary, in: Capsule())
+                .contentShape(Capsule())
         }
+        .buttonStyle(RvGlassPressStyle())
     }
 }
 

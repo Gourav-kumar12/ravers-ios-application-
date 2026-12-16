@@ -75,7 +75,7 @@ struct CheckoutHeader: View {
 
 // MARK: - Scaffold
 
-/// Scrolling checkout body with a frosted bottom bar floating over it.
+/// Scrolling checkout body with a floating Liquid Glass panel (total + pay button) over it.
 struct CheckoutScaffold<Header: View, Bottom: View, Content: View>: View {
     @ViewBuilder var header: Header
     @ViewBuilder var bottom: Bottom
@@ -96,12 +96,7 @@ struct CheckoutScaffold<Header: View, Bottom: View, Content: View>: View {
         .background(Rv.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(alignment: .leading, spacing: RvSpace.s) { bottom }
-                .frame(maxWidth: checkoutMaxWidth)
-                .padding(.horizontal, RvSpace.gutter).padding(.vertical, RvSpace.m)
-                .frame(maxWidth: .infinity)
-                .background(.ultraThinMaterial)
-                .background(Rv.background.opacity(0.55))
-                .overlay(alignment: .top) { Rectangle().fill(Rv.border).frame(height: 1) }
+                .rvGlassPanel(maxWidth: checkoutMaxWidth)
         }
     }
 }
@@ -152,8 +147,7 @@ struct CheckoutSummaryStrip: View {
             PriceText(amount: product.price * quantity)
         }
         .padding(RvSpace.m)
-        .background(shape.fill(Rv.surface))
-        .overlay(shape.stroke(Rv.hairline))
+        .glassEffect(.regular, in: shape)
         .accessibilityElement(children: .combine)
     }
 }
@@ -207,12 +201,12 @@ struct CheckoutChoiceRow<Content: View>: View {
             }
             .padding(.horizontal, RvSpace.l).padding(.vertical, RvSpace.m)
             .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
-            .background(shape.fill(selected ? Rv.redTint : Rv.surface))
-            .overlay(shape.stroke(selected ? Rv.red : Rv.hairline))
+            .glassEffect(selected ? .regular.tint(Rv.red.opacity(0.28)).interactive() : RvGlass.standard, in: shape)
+            .overlay(shape.stroke(selected ? Rv.red.opacity(0.7) : .clear))
             .contentShape(shape)
             .animation(.easeOut(duration: 0.12), value: selected)
         }
-        .buttonStyle(RvPressStyle(scale: 0.985))
+        .buttonStyle(RvGlassPressStyle())
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.5)
         .accessibilityElement(children: .combine)
